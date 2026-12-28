@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>FreezeFlow Studio — Vídeo con Congelados</title>
+<script src="https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js"></script>
+<script src="https://unpkg.com/@ffmpeg/util@0.12.1/dist/umd/index.js"></script>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --card: #1f242e;
+    --border: #2c3342;
+    --accent: #3b82f6;
+    --accent-2: #06b6d4;
+    --freeze: #f59e0b;
+    --danger: #ef4444;
+    --text: #f3f4f6;
+    --muted: #9ca3af;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100dvh; width: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    font-size: 13px; user-select: none;
+  }
+  .app {
+    display: grid;
+    grid-template-rows: 46px minmax(180px, 38dvh) 76px 1fr;
+    height: 100dvh; width: 100%;
+  }
+
+  /* Topbar */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--border);
+    gap: 8px;
+  }
+  .brand { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .brand span { color: var(--freeze); }
+  .top-actions { display: flex; gap: 6px; align-items: center; }
+
+  button, .file-btn {
+    background: var(--card); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    transition: background .15s, border-color .15s;
+  }
+  button:active, .file-btn:active { transform: scale(0.97); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.warn { background: rgba(245,158,11,.15); border-color: var(--freeze); color: var(--freeze); }
+  button.danger { background: rgba(239,68,68,.15); border-color: var(--danger); color: var(--danger); }
+  button:disabled { opacity: .45; pointer-events: none; }
+  input[type="file"] { display: none; }
+
+  /* Video Stage */
+  .stage {
+    position: relative; background: #000; display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  video { max-width: 100%; max-height: 100%; width: auto; height: auto; display: block; }
+  .fade-overlay {
+    position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none;
+  }
+  .stage-hud {
+    position: absolute; top: 8px; left: 8px; right: 8px;
+    display: flex; justify-content: space-between; pointer-events: none;
+  }
+  .pill {
+    background: rgba(0,0,0,.72); backdrop-filter: blur(4px);
+    padding: 3px 8px; border-radius: 99px; font-size: 11px; font-variant-numeric: tabular-nums;
+    border: 1px solid rgba(255,255,255,.12);
+  }
+  .pill.frozen { background: rgba(245,158,11,.85); color: #000; font-weight: 700; }
+  .empty-hint {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 8px; color: var(--muted);
+  }
+
+  /* Timeline */
+  .timeline-wrap {
+    background: var(--panel); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+    padding: 6px 12px; display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .tl-controls {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  }
+  .tl-track {
+    position: relative; height: 28px; background: #0c0e12; border-radius: 6px;
+    border: 1px solid var(--border); touch-action: none; cursor: pointer;
+  }
+  .tl-active {
+    position: absolute; top: 0; bottom: 0; background: rgba(59,130,246,.28);
+    border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent);
+  }
+  .tl-handle {
+    position: absolute; top: -2px; bottom: -2px; width: 12px; margin-left: -6px;
+    background: var(--accent); border-radius: 3px; cursor: ew-resize; z-index: 3;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .tl-handle::after { content: ''; width: 2px; height: 12px; background: #fff; border-radius: 1px; }
+  .tl-playhead {
+    position: absolute; top: -4px; bottom: -4px; width: 2px; background: #fff;
+    z-index: 4; pointer-events: none; box-shadow: 0 0 6px #fff;
+  }
+  .tl-marker {
+    position: absolute; top: 2px; bottom: 2px; width: 4px; margin-left: -2px;
+    background: var(--freeze); border-radius: 2px; z-index: 2; pointer-events: none;
+  }
+
+  /* Bottom Tabs & Content */
+  .workspace {
+    display: flex; flex-direction: column; overflow: hidden; background: var(--bg);
+  }
+  .tabs {
+    display: flex; border-bottom: 1px solid var(--border); background: var(--panel);
+  }
+  .tab {
+    flex: 1; text-align: center; padding: 8px 4px; font-weight: 600; font-size: 12px;
+    color: var(--muted); border-bottom: 2px solid transparent; cursor: pointer;
+  }
+  .tab.active { color: var(--text); border-bottom-color: var(--accent); }
+  .tab-pane {
+    flex: 1; overflow-y: auto; padding: 10px; display: none;
+  }
+  .tab-pane.active { display: block; }
+
+  /* Forms & List */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+  .field {
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 9px; display: flex; flex-direction: column; gap: 4px;
+  }
+  .field label { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; }
+  .field input[type="number"], .field input[type="range"] {
+    width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 7px; font-size: 13px;
+  }
+  .freeze-item {
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px; margin-bottom: 7px; display: grid;
+    grid-template-columns: auto 1fr 1fr auto; gap: 6px; align-items: center;
+  }
+  .freeze-time {
+    font-weight: 700; color: var(--freeze); font-variant-numeric: tabular-nums;
+    cursor: pointer; padding: 4px 6px; background: rgba(245,158,11,.12); border-radius: 6px;
+  }
+  .mini-in { display: flex; flex-direction: column; gap: 2px; }
+  .mini-in span { font-size: 10px; color: var(--muted); }
+  .mini-in input {
+    width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 5px; padding: 4px 6px; font-size: 12px;
+  }
+
+  /* Export Panel */
+  .progress-box {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px; margin-top: 8px;
+  }
+  .bar-bg {
+    height: 12px; background: #0c0e12; border-radius: 99px; overflow: hidden; margin: 8px 0;
+  }
+  .bar-fill {
+    height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    transition: width .2s;
+  }
+  .log-line {
+    font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .specs-note {
+    font-size: 11px; color: var(--muted); line-height: 1.45; margin-bottom: 10px;
+    background: rgba(59,130,246,.08); border: 1px solid rgba(59,130,246,.25);
+    padding: 8px; border-radius: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- TOPBAR -->
+  <header>
+    <div class="brand">🎬 Freeze<span>Flow</span></div>
+    <div class="top-actions">
+      <label class="file-btn" title="Cargar vídeo">
+        📹 Vídeo
+        <input type="file" id="videoInput" accept="video/*">
+      </label>
+      <label class="file-btn" id="audioLabel" title="Reemplazar audio">
+        🎵 Audio
+        <input type="file" id="audioInput" accept="audio/*">
+      </label>
+      <button class="primary" id="btnGoExport" disabled>Exportar</button>
+    </div>
+  </header>
+
+  <!-- VIDEO STAGE -->
+  <div class="stage">
+    <video id="vid" playsinline muted></video>
+    <div class="fade-overlay" id="fadeOverlay"></div>
+    <div class="stage-hud">
+      <div class="pill" id="hudTime">00:00.00 / 00:00.00</div>
+      <div class="pill" id="hudStatus">Listo</div>
+    </div>
+    <div class="empty-hint" id="emptyHint">
+      <div>Carga una toma de vídeo para empezar</div>
+    </div>
+  </div>
+
+  <!-- VISUAL TIMELINE -->
+  <div class="timeline-wrap">
+    <div class="tl-controls">
+      <div style="display:flex; gap:6px;">
+        <button id="btnPlayRaw" disabled>▶ Original</button>
+        <button id="btnPlayPreview" class="primary" disabled>▶ Vista Previa</button>
+      </div>
+      <button id="btnAddFreeze" class="warn" disabled>+ Congelar aquí</button>
+    </div>
+    <div class="tl-track" id="tlTrack">
+      <div class="tl-active" id="tlActive"></div>
+      <div class="tl-handle" id="handleIn" title="Inicio (IN)"></div>
+      <div class="tl-handle" id="handleOut" title="Fin (OUT)"></div>
+      <div id="tlMarkers"></div>
+      <div class="tl-playhead" id="tlPlayhead"></div>
+    </div>
+  </div>
+
+  <!-- WORKSPACE TABS -->
+  <div class="workspace">
+    <div class="tabs">
+      <div class="tab active" data-tab="freezes">Congelados (<span id="freezeCount">0</span>)</div>
+      <div class="tab" data-tab="settings">Ajustes Globales</div>
+      <div class="tab" data-tab="export">Exportar 1080p</div>
+    </div>
+
+    <!-- TAB 1: FREEZE POINTS -->
+    <div class="tab-pane active" id="tab-freezes">
+      <div class="field" style="margin-bottom:8px; flex-direction:row; align-items:center; justify-content:space-between;">
+        <span style="color:var(--muted); font-size:11px;">Velocidad del tramo inicial (IN → 1º congelado)</span>
+        <input type="number" id="firstSpeed" step="0.25" min="0.25" max="16" placeholder="Global" style="width:76px; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:4px 6px;">
+      </div>
+      <div id="freezeList">
+        <div style="color:var(--muted); text-align:center; padding:18px 8px;">
+          Mueve el cabezal en la línea de tiempo y pulsa <b>+ Congelar aquí</b> para marcar cada pose.
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: GLOBAL SETTINGS -->
+    <div class="tab-pane" id="tab-settings">
+      <div class="grid-2">
+        <div class="field">
+          <label>Duración congelado global (s)</label>
+          <input type="number" id="globalFreezeDur" value="1.5" step="0.1" min="0.1" max="30">
+        </div>
+        <div class="field">
+          <label>Velocidad entre tramos (x)</label>
+          <input type="number" id="globalSpeed" value="4" step="0.25" min="0.25" max="16">
+        </div>
+        <div class="field">
+          <label>Fade In a negro (s)</label>
+          <input type="number" id="fadeInDur" value="1.0" step="0.1" min="0.1" max="10">
+        </div>
+        <div class="field">
+          <label>Fade Out a negro (s)</label>
+          <input type="number" id="fadeOutDur" value="1.0" step="0.1" min="0.1" max="10">
+        </div>
+        <div class="field">
+          <label>Recorte Inicio IN (s)</label>
+          <input type="number" id="inInput" value="0" step="0.05" min="0">
+        </div>
+        <div class="field">
+          <label>Recorte Fin OUT (s)</label>
+          <input type="number" id="outInput" value="0" step="0.05" min="0">
+        </div>
+      </div>
+      <div class="field">
+        <label>Audio de reemplazo <span id="audioName">Ninguno (usará audio original)</span></label>
+        <div style="display:flex; gap:6px; margin-top:4px;">
+          <button id="btnClearAudio" class="danger" disabled>Quitar audio</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: EXPORT -->
+    <div class="tab-pane" id="tab-export">
+      <div class="specs-note">
+        <b>Perfil de salida:</b> 1920×1080 Progresivo · FPS original · H.264 VBR 2 pases (Destino 9.5 Mbps / Máx 40 Mbps) · Audio AAC 48 kHz 192 kbps.<br>
+        <b>Segundo plano:</b> Activa Wake Lock y audio silencioso para evitar suspensión al apagar la pantalla.
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="primary" id="btnRender" disabled style="flex:1; justify-content:center; padding:10px;">🚀 Renderizar MP4 (2 Pases)</button>
+        <button id="btnCopyCmd" disabled title="Copiar comando FFmpeg para PC/Termux">📋 Comando FFmpeg</button>
+      </div>
+      <div class="progress-box">
+        <div style="display:flex; justify-content:space-between; font-weight:600;">
+          <span id="expStage">Esperando inicio...</span>
+          <span id="expPct">0%</span>
+        </div>
+        <div class="bar-bg"><div class="bar-fill" id="expBar"></div></div>
+        <div class="log-line" id="expLog">—</div>
+        <a id="downloadLink" style="display:none; margin-top:10px; color:var(--accent-2); font-weight:700; text-decoration:none;">⬇ Descargar vídeo final (.mp4)</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<audio id="bgAudio" preload="auto"></audio>
+
+<script>
+const $ = id => document.getElementById(id);
+
+const state = {
+  videoFile: null,
+  audioFile: null,
+  duration: 0,
+  trimIn: 0,
+  trimOut: 0,
+  freezes: [], // { id, time, dur: null|number, speedAfter: null|number }
+  previewing: false,
+  rafId: null,
+  wakeLock: null,
+  silentCtx: null
+};
+
+const vid = $('vid');
+const bgAudio = $('bgAudio');
+const fadeOverlay = $('fadeOverlay');
+
+// --- TABS ---
+document.querySelectorAll('.tab').forEach(t => {
+  t.onclick = () => {
+    document.querySelectorAll('.tab, .tab-pane').forEach(el => el.classList.remove('active'));
+    t.classList.add('active');
+    $('tab-' + t.dataset.tab).classList.add('active');
+  };
+});
+$('btnGoExport').onclick = () => document.querySelector('.tab[data-tab="export"]').click();
+
+// --- LOAD FILES ---
+$('videoInput').onchange = e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  stopPreview();
+  state.videoFile = f;
+  state.freezes = [];
+  vid.src = URL.createObjectURL(f);
+  $('emptyHint').style.display = 'none';
+};
+
+vid.onloadedmetadata = () => {
+  state.duration = vid.duration;
+  state.trimIn = 0;
+  state.trimOut = vid.duration;
+  $('inInput').value = 0;
+  $('outInput').value = vid.duration.toFixed(2);
+  ['btnPlayRaw','btnPlayPreview','btnAddFreeze','btnGoExport','btnRender','btnCopyCmd'].forEach(id => $(id).disabled = false);
+  updateTimelineUI();
+  renderFreezeList();
+};
+
+$('audioInput').onchange = e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  state.audioFile = f;
+  bgAudio.src = URL.createObjectURL(f);
+  $('audioName').textContent = f.name;
+  $('audioLabel').style.borderColor = 'var(--accent-2)';
+  $('btnClearAudio').disabled = false;
+};
+
+$('btnClearAudio').onclick = () => {
+  state.audioFile = null;
+  bgAudio.removeAttribute('src');
+  $('audioName').textContent = 'Ninguno (usará audio original)';
+  $('audioLabel').style.borderColor = 'var(--border)';
+  $('btnClearAudio').disabled = true;
+};
+
+// --- TIMELINE INTERACTION ---
+const track = $('tlTrack');
+let dragMode = null; // 'playhead' | 'in' | 'out'
+
+function clientXToTime(clientX) {
+  const rect = track.getBoundingClientRect();
+  const pct = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  return pct * state.duration;
+}
+
+function startDrag(mode, e) {
+  if (!state.duration) return;
+  stopPreview();
+  dragMode = mode;
+  onDrag(e);
+}
+function onDrag(e) {
+  if (!dragMode) return;
+  const x = e.touches ? e.touches[0].clientX : e.clientX;
+  const t = clientXToTime(x);
+  if (dragMode === 'in') {
+    state.trimIn = Math.min(t, state.trimOut - 0.2);
+    $('inInput').value = state.trimIn.toFixed(2);
+    vid.currentTime = state.trimIn;
+  } else if (dragMode === 'out') {
+    state.trimOut = Math.max(t, state.trimIn + 0.2);
+    $('outInput').value = state.trimOut.toFixed(2);
+    vid.currentTime = state.trimOut;
+  } else {
+    vid.currentTime = t;
+  }
+  updateTimelineUI();
+}
+function endDrag() { dragMode = null; }
+
+$('handleIn').addEventListener('mousedown', e => { e.stopPropagation(); startDrag('in', e); });
+$('handleIn').addEventListener('touchstart', e => { e.stopPropagation(); startDrag('in', e); }, { passive: true });
+$('handleOut').addEventListener('mousedown', e => { e.stopPropagation(); startDrag('out', e); });
+$('handleOut').addEventListener('touchstart', e => { e.stopPropagation(); startDrag('out', e); }, { passive: true });
+track.addEventListener('mousedown', e => startDrag('playhead', e));
+track.addEventListener('touchstart', e => startDrag('playhead', e), { passive: true });
+window.addEventListener('mousemove', onDrag);
+window.addEventListener('touchmove', onDrag, { passive: true });
+window.addEventListener('mouseup', endDrag);
+window.addEventListener('touchend', endDrag);
+
+$('inInput').onchange = () => {
+  state.trimIn = Math.max(0, Math.min(parseFloat($('inInput').value) || 0, state.trimOut - 0.2));
+  updateTimelineUI();
+};
+$('outInput').onchange = () => {
+  state.trimOut = Math.min(state.duration, Math.max(parseFloat($('outInput').value) || state.duration, state.trimIn + 0.2));
+  updateTimelineUI();
+};
+
+vid.ontimeupdate = () => {
+  if (!state.previewing) updateTimelineUI();
+};
+
+function fmt(s) {
+  const m = Math.floor(s / 60);
+  const sec = (s % 60).toFixed(2).padStart(5, '0');
+  return `${String(m).padStart(2,'0')}:${sec}`;
+}
+
+function updateTimelineUI() {
+  if (!state.duration) return;
+  const pIn = (state.trimIn / state.duration) * 100;
+  const pOut = (state.trimOut / state.duration) * 100;
+  const pCur = (vid.currentTime / state.duration) * 100;
+  $('tlActive').style.left = pIn + '%';
+  $('tlActive').style.width = (pOut - pIn) + '%';
+  $('handleIn').style.left = pIn + '%';
+  $('handleOut').style.left = pOut + '%';
+  $('tlPlayhead').style.left = pCur + '%';
+  if (!state.previewing) {
+    $('hudTime').textContent = `${fmt(vid.currentTime)} / ${fmt(state.duration)}`;
+  }
+  const mWrap = $('tlMarkers');
+  mWrap.innerHTML = '';
+  state.freezes.forEach(fr => {
+    const m = document.createElement('div');
+    m.className = 'tl-marker';
+    m.style.left = ((fr.time / state.duration) * 100) + '%';
+    mWrap.appendChild(m);
+  });
+}
+
+// --- FREEZE MANAGEMENT ---
+$('btnAddFreeze').onclick = () => {
+  const t = Math.max(state.trimIn + 0.05, Math.min(state.trimOut - 0.05, vid.currentTime));
+  state.freezes.push({ id: Date.now() + Math.random(), time: t, dur: null, speedAfter: null });
+  state.freezes.sort((a, b) => a.time - b.time);
+  renderFreezeList();
+  updateTimelineUI();
+};
+
+function renderFreezeList() {
+  $('freezeCount').textContent = state.freezes.length;
+  const list = $('freezeList');
+  if (!state.freezes.length) {
+    list.innerHTML = `<div style="color:var(--muted); text-align:center; padding:18px 8px;">Mueve el cabezal y pulsa <b>+ Congelar aquí</b> para añadir poses.</div>`;
+    return;
+  }
+  list.innerHTML = '';
+  state.freezes.forEach((fr, idx) => {
+    const el = document.createElement('div');
+    el.className = 'freeze-item';
+    el.innerHTML = `
+      <div class="freeze-time" title="Ir a este punto">#${idx+1} · ${fmt(fr.time)}</div>
+      <div class="mini-in">
+        <span>Congelado (s)</span>
+        <input type="number" step="0.1" min="0.1" max="30" placeholder="Global" value="${fr.dur ?? ''}">
+      </div>
+      <div class="mini-in">
+        <span>Vel. tramo sig. (x)</span>
+        <input type="number" step="0.25" min="0.25" max="16" placeholder="Global" value="${fr.speedAfter ?? ''}">
+      </div>
+      <button class="danger" style="padding:5px 8px;">✕</button>
+    `;
+    el.querySelector('.freeze-time').onclick = () => { stopPreview(); vid.currentTime = fr.time; updateTimelineUI(); };
+    const inputs = el.querySelectorAll('input');
+    inputs[0].onchange = e => { fr.dur = e.target.value ? parseFloat(e.target.value) : null; };
+    inputs[1].onchange = e => { fr.speedAfter = e.target.value ? parseFloat(e.target.value) : null; };
+    el.querySelector('button').onclick = () => {
+      state.freezes = state.freezes.filter(x => x.id !== fr.id);
+      renderFreezeList();
+      updateTimelineUI();
+    };
+    list.appendChild(el);
+  });
+}
+
+// --- BUILD VIRTUAL TIMELINE SEGMENTS ---
+function buildPlan() {
+  const gDur = parseFloat($('globalFreezeDur').value) || 1.5;
+  const gSpd = parseFloat($('globalSpeed').value) || 4;
+  const fSpd = parseFloat($('firstSpeed').value) || gSpd;
+  const validFreezes = state.freezes
+    .filter(f => f.time > state.trimIn + 0.02 && f.time < state.trimOut - 0.02)
+    .sort((a, b) => a.time - b.time);
+
+  const segments = [];
+  let cursor = state.trimIn;
+  let currentSpeed = fSpd;
+
+  validFreezes.forEach(fr => {
+    if (fr.time > cursor + 0.01) {
+      segments.push({ type: 'motion', start: cursor, end: fr.time, speed: currentSpeed, outDur: (fr.time - cursor) / currentSpeed });
+    }
+    const fDur = fr.dur || gDur;
+    segments.push({ type: 'freeze', time: fr.time, outDur: fDur });
+    cursor = fr.time;
+    currentSpeed = fr.speedAfter || gSpd;
+  });
+
+  if (state.trimOut > cursor + 0.01) {
+    segments.push({ type: 'motion', start: cursor, end: state.trimOut, speed: currentSpeed, outDur: (state.trimOut - cursor) / currentSpeed });
+  }
+
+  let acc = 0;
+  segments.forEach(s => { s.outStart = acc; acc += s.outDur; s.outEnd = acc; });
+  return { segments, totalOutDur: acc };
+}
+
+// --- PLAYBACK & REAL-TIME PREVIEW ---
+$('btnPlayRaw').onclick = () => {
+  stopPreview();
+  if (vid.paused) {
+    vid.muted = false;
+    vid.playbackRate = 1;
+    vid.play();
+    $('btnPlayRaw').textContent = '⏸ Pausar';
+  } else {
+    vid.pause();
+    $('btnPlayRaw').textContent = '▶ Original';
+  }
+};
+
+function stopPreview() {
+  state.previewing = false;
+  cancelAnimationFrame(state.rafId);
+  vid.pause();
+  bgAudio.pause();
+  fadeOverlay.style.opacity = 0;
+  $('btnPlayPreview').textContent = '▶ Vista Previa';
+  $('btnPlayRaw').textContent = '▶ Original';
+  $('hudStatus').textContent = 'Listo';
+  $('hudStatus').className = 'pill';
+}
+
+$('btnPlayPreview').onclick = () => {
+  if (state.previewing) return stopPreview();
+  const plan = buildPlan();
+  if (!plan.segments.length) return;
+
+  state.previewing = true;
+  $('btnPlayPreview').textContent = '⏹ Detener';
+  vid.muted = !!state.audioFile;
+  if (state.audioFile) { bgAudio.currentTime = 0; bgAudio.play(); }
+
+  const fadeIn = parseFloat($('fadeInDur').value) || 0;
+  const fadeOut = parseFloat($('fadeOutDur').value) || 0;
+  const startWall = performance.now();
+
+  function tick(now) {
+    if (!state.previewing) return;
+    const elapsed = (now - startWall) / 1000;
+    if (elapsed >= plan.totalOutDur) return stopPreview();
+
+    const seg = plan.segments.find(s => elapsed >= s.outStart && elapsed < s.outEnd);
+    if (seg) {
+      if (seg.type === 'freeze') {
+        if (!vid.paused) vid.pause();
+        if (Math.abs(vid.currentTime - seg.time) > 0.04) vid.currentTime = seg.time;
+        $('hudStatus').textContent = '❄ CONGELADO';
+        $('hudStatus').className = 'pill frozen';
+      } else {
+        const targetT = seg.start + (elapsed - seg.outStart) * seg.speed;
+        vid.playbackRate = Math.min(16, Math.max(0.25, seg.speed));
+        if (Math.abs(vid.currentTime - targetT) > 0.18) vid.currentTime = targetT;
+        if (vid.paused) vid.play().catch(()=>{});
+        $('hudStatus').textContent = `⏩ ${seg.speed}x`;
+        $('hudStatus').className = 'pill';
+      }
+      $('tlPlayhead').style.left = ((vid.currentTime / state.duration) * 100) + '%';
+    }
+
+    // Fade in / out overlay
+    let op = 0;
+    if (fadeIn > 0 && elapsed < fadeIn) op = 1 - (elapsed / fadeIn);
+    else if (fadeOut > 0 && elapsed > plan.totalOutDur - fadeOut) op = (elapsed - (plan.totalOutDur - fadeOut)) / fadeOut;
+    fadeOverlay.style.opacity = Math.max(0, Math.min(1, op));
+    $('hudTime').textContent = `${fmt(elapsed)} / ${fmt(plan.totalOutDur)}`;
+
+    state.rafId = requestAnimationFrame(tick);
+  }
+  state.rafId = requestAnimationFrame(tick);
+};
+
+// --- BACKGROUND KEEP-ALIVE (WAKE LOCK + SILENT AUDIO) ---
+async function enableBackgroundKeepAlive() {
+  try {
+    if ('wakeLock' in navigator) state.wakeLock = await navigator.wakeLock.request('screen');
+  } catch {}
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    state.silentCtx = new AudioCtx();
+    const osc = state.silentCtx.createOscillator();
+    const gain = state.silentCtx.createGain();
+    gain.gain.value = 0.0001; // inaudible
+    osc.connect(gain).connect(state.silentCtx.destination);
+    osc.start();
+  } catch {}
+}
+function disableBackgroundKeepAlive() {
+  if (state.wakeLock) { state.wakeLock.release().catch(()=>{}); state.wakeLock = null; }
+  if (state.silentCtx) { state.silentCtx.close().catch(()=>{}); state.silentCtx = null; }
+}
+
+// --- FFMPEG FILTER GRAPH BUILDER ---
+function buildFFmpegArgs(inVideoName, inAudioName) {
+  const plan = buildPlan();
+  const fadeIn = parseFloat($('fadeInDur').value) || 0.5;
+  const fadeOut = parseFloat($('fadeOutDur').value) || 0.5;
+  const fadeOutStart = Math.max(0, plan.totalOutDur - fadeOut);
+
+  const filters = [];
+  const concatLabels = [];
+
+  plan.segments.forEach((s, i) => {
+    const lbl = `[v${i}]`;
+    concatLabels.push(lbl);
+    if (s.type === 'motion') {
+      filters.push(`[0:v]trim=start=${s.start.toFixed(3)}:end=${s.end.toFixed(3)},setpts=(PTS-STARTPTS)/${s.speed}${lbl}`);
+    } else {
+      // Toma un fotograma exacto y lo clona durante outDur segundos
+      filters.push(`[0:v]trim=start=${s.time.toFixed(3)}:end=${(s.time + 0.04).toFixed(3)},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=${s.outDur.toFixed(3)},trim=duration=${s.outDur.toFixed(3)}${lbl}`);
+    }
+  });
+
+  filters.push(`${concatLabels.join('')}concat=n=${concatLabels.length}:v=1:a=0[vcat]`);
+  filters.push(`[vcat]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fade=t=in:st=0:d=${fadeIn.toFixed(2)},fade=t=out:st=${fadeOutStart.toFixed(2)}:d=${fadeOut.toFixed(2)}[vout]`);
+
+  const filterComplex = filters.join(';');
+  const commonVideo = [
+    '-filter_complex', filterComplex,
+    '-map', '[vout]',
+    '-c:v', 'libx264',
+    '-b:v', '9500k',
+    '-maxrate', '40000k',
+    '-bufsize', '19000k',
+    '-pix_fmt', 'yuv420p',
+    '-movflags', '+faststart'
+  ];
+
+  const pass1 = ['-i', inVideoName, ...commonVideo, '-pass', '1', '-passlogfile', 'ff2pass', '-an', '-f', 'null', '/dev/null'];
+
+  const pass2 = ['-i', inVideoName];
+  if (inAudioName) pass2.push('-i', inAudioName);
+  pass2.push(...commonVideo, '-pass', '2', '-passlogfile', 'ff2pass');
+  if (inAudioName) {
+    pass2.push('-map', '1:a:0', '-c:a', 'aac', '-ar', '48000', '-b:a', '192k', '-shortest');
+  } else {
+    pass2.push('-map', '0:a?', '-c:a', 'aac', '-ar', '48000', '-b:a', '192k', '-shortest');
+  }
+  pass2.push('output_1080p.mp4');
+
+  return { pass1, pass2, totalOutDur: plan.totalOutDur };
+}
+
+$('btnCopyCmd').onclick = () => {
+  const { pass1, pass2 } = buildFFmpegArgs('input.mp4', state.audioFile ? 'audio.mp3' : null);
+  const cmd = `ffmpeg ${pass1.map(a => a.includes(';') ? `"${a}"` : a).join(' ')} && ffmpeg ${pass2.map(a => a.includes(';') ? `"${a}"` : a).join(' ')}`;
+  navigator.clipboard.writeText(cmd).then(() => alert('Comando FFmpeg (2 pases) copiado al portapapeles.'));
+};
+
+// --- FFMPEG.WASM 2-PASS RENDER ---
+let ffmpeg = null;
+
+$('btnRender').onclick = async () => {
+  if (!state.videoFile) return;
+  stopPreview();
+  $('btnRender').disabled = true;
+  $('downloadLink').style.display = 'none';
+  await enableBackgroundKeepAlive();
+
+  try {
+    if (!ffmpeg) {
+      $('expStage').textContent = 'Cargando motor FFmpeg.wasm...';
+      const { FFmpeg } = FFmpegWASM;
+      const { toBlobURL } = FFmpegUtil;
+      ffmpeg = new FFmpeg();
+      ffmpeg.on('log', ({ message }) => { $('expLog').textContent = message; });
+      const baseURL = 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd';
+      await ffmpeg.load({
+        coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
+        wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm')
+      });
+    }
+
+    const { fetchFile } = FFmpegUtil;
+    $('expStage').textContent = 'Preparando archivos...';
+    await ffmpeg.writeFile('input.mp4', await fetchFile(state.videoFile));
+    let audioName = null;
+    if (state.audioFile) {
+      audioName = 'audio_in';
+      await ffmpeg.writeFile(audioName, await fetchFile(state.audioFile));
+    }
+
+    const { pass1, pass2 } = buildFFmpegArgs('input.mp4', audioName);
+
+    let currentPass = 1;
+    ffmpeg.on('progress', ({ progress }) => {
+      const p = Math.max(0, Math.min(1, progress));
+      const totalPct = Math.round((currentPass === 1 ? p * 50 : 50 + p * 50));
+      $('expBar').style.width = totalPct + '%';
+      $('expPct').textContent = totalPct + '%';
+    });
+
+    $('expStage').textContent = 'Pase 1/2: Analizando bitrate VBR...';
+    await ffmpeg.exec(pass1);
+
+    currentPass = 2;
+    $('expStage').textContent = 'Pase 2/2: Codificando 1080p VBR + AAC...';
+    await ffmpeg.exec(pass2);
+
+    const data = await ffmpeg.readFile('output_1080p.mp4');
+    const blob = new Blob([data.buffer], { type: 'video/mp4' });
+    const url = URL.createObjectURL(blob);
+
+    $('expStage').textContent = '¡Completado!';
+    $('expBar').style.width = '100%';
+    $('expPct').textContent = '100%';
+    const dl = $('downloadLink');
+    dl.href = url;
+    dl.download = `freezeflow_1080p_${Date.now()}.mp4`;
+    dl.style.display = 'inline-block';
+  } catch (err) {
+    $('expStage').textContent = 'Error en la conversión';
+    $('expLog').textContent = err.message || String(err);
+  } finally {
+    disableBackgroundKeepAlive();
+    $('btnRender').disabled = false;
+  }
+};
+</script>
+</body>
+</html>
