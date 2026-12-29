@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#0f1115">
-<meta name="description" content="FreezeFlow Studio: crea vídeos de poses congeladas con cámara rápida, recorte visual, ajuste fotograma a fotograma, títulos superpuestos divertidos, fundidos a negro, proyectos JSON y exportación 1080p VBR 2 pases.">
+<meta name="description" content="FreezeFlow Studio: vídeos de poses congeladas con múltiples títulos táctiles (pinch zoom), fades de audio, vista previa desde selección, guardado en carpeta y exportación 1080p VBR 2 pases.">
 <title>FreezeFlow Studio</title>
 <link rel="manifest" href="./manifest.json">
 <link rel="apple-touch-icon" href="./icon-192.png">
@@ -34,7 +34,7 @@
 
   .app {
     display: grid;
-    grid-template-rows: 48px minmax(150px, 34dvh) 94px 1fr;
+    grid-template-rows: 48px minmax(150px, 34dvh) 96px 1fr;
     height: 100dvh; width: 100%; max-width: 100vw; overflow: hidden;
   }
 
@@ -98,9 +98,11 @@
   video { width: 100%; height: 100%; object-fit: contain; display: block; }
   #titleCanvas {
     position: absolute; inset: 0; width: 100%; height: 100%;
-    pointer-events: none; z-index: 2; display: none;
+    pointer-events: none; z-index: 2; display: none; touch-action: none;
   }
   #titleCanvas.visible { display: block; }
+  #titleCanvas.interactive { pointer-events: auto; cursor: grab; }
+  #titleCanvas.interactive.dragging { cursor: grabbing; }
   .fade-overlay {
     position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 3;
   }
@@ -348,6 +350,58 @@
     .design-grid { grid-template-columns: repeat(4, 1fr); }
   }
 
+  /* Multi-title list & gesture hint */
+  .title-list-row {
+    display: flex; gap: 5px; align-items: center; overflow-x: auto;
+    padding-bottom: 4px; margin-bottom: 7px; scrollbar-width: thin;
+  }
+  .title-chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 5px 8px; border-radius: 99px; font-size: 11px; font-weight: 700;
+    background: #141821; border: 1.5px solid var(--border); color: var(--muted);
+    white-space: nowrap; flex-shrink: 0;
+  }
+  .title-chip.active {
+    border-color: var(--freeze); background: rgba(245,158,11,.16); color: var(--text);
+  }
+  .title-chip.disabled-item { opacity: .55; text-decoration: line-through; }
+  .gesture-hint {
+    font-size: 10.5px; color: #67e8f9; background: rgba(6,182,212,.10);
+    border: 1px solid rgba(6,182,212,.28); border-radius: 7px;
+    padding: 5px 8px; margin-bottom: 8px; line-height: 1.35;
+  }
+  .title-hud-chip {
+    position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+    z-index: 5; background: rgba(15,23,42,.88); border: 1px solid var(--accent-2);
+    color: #cffafe; padding: 3px 10px; border-radius: 99px; font-size: 11px;
+    font-variant-numeric: tabular-nums; pointer-events: none; display: none;
+    white-space: nowrap; backdrop-filter: blur(4px);
+  }
+  .title-hud-chip.show { display: inline-flex; }
+  .folder-row {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  }
+  .folder-name {
+    flex: 1; min-width: 120px; font-size: 11.5px; color: var(--text);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+    padding: 5px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .lbl-short { display: none; }
+  @media (max-width: 460px) {
+    .lbl-full { display: none; }
+    .lbl-short { display: inline; }
+  }
+  .tl-group button.play-here {
+    background: rgba(6,182,212,.18); border-color: var(--accent-2); color: #cffafe;
+  }
+  .audio-meta-line {
+    font-size: 10.5px; color: var(--accent-2); margin-bottom: 6px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .audio-meta-line.warn { color: var(--freeze); font-weight: 600; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+  .title-card-disabled { opacity: .45; pointer-events: none; }
+
   /* Export */
   .specs-note {
     font-size: 11.5px; color: #cbd5e1; line-height: 1.45; margin-bottom: 8px;
@@ -430,7 +484,7 @@
     .tl-group button { padding: 4px 6px; font-size: 11px; }
   }
   @media (min-width: 720px) {
-    .app { grid-template-rows: 48px minmax(220px, 40dvh) 94px 1fr; }
+    .app { grid-template-rows: 48px minmax(220px, 40dvh) 96px 1fr; }
     .tab-pane { padding: 12px 16px; }
   }
 </style>
@@ -481,6 +535,7 @@
         <div class="pill" id="hudStatus">Listo</div>
       </div>
     </div>
+    <div class="title-hud-chip" id="hudGesturePill"></div>
     <div class="empty-hint" id="emptyHint">
       <b>Carga una toma de vídeo o abre un proyecto .json</b>
       <span>Marca en qué fotograma exacto se congela cada pose, acelera los cambios de sitio y exporta en 1080p VBR 2 pases.</span>
@@ -510,12 +565,13 @@
       <div class="tl-group">
         <button class="step-btn hide-xs" id="btnStepBack5" title="Retroceder 5 fotogramas (Mayús + ←)" disabled>−5f</button>
         <button class="step-btn" id="btnStepBack" title="Retroceder 1 fotograma (←)" disabled>−1f</button>
-        <button id="btnPlayRaw" title="Reproducir toma original (Espacio)" disabled>▶ Orig</button>
-        <button id="btnPlayPreview" class="primary" title="Previsualizar montaje final" disabled>▶ Previa</button>
+        <button id="btnPlayRaw" title="Reproducir toma original (Espacio)" disabled><span class="lbl-full">▶ Orig</span><span class="lbl-short">Orig</span></button>
+        <button id="btnPlayPreview" class="primary" title="Previsualizar montaje completo desde el inicio" disabled><span class="lbl-full">▶ Previa</span><span class="lbl-short">▶Todo</span></button>
+        <button id="btnPlayFromHere" class="play-here" title="Previsualizar montaje desde el punto seleccionado" disabled><span class="lbl-full">▶ Aquí</span><span class="lbl-short">▶Aquí</span></button>
         <button class="step-btn" id="btnStepFwd" title="Avanzar 1 fotograma (→)" disabled>+1f</button>
         <button class="step-btn hide-xs" id="btnStepFwd5" title="Avanzar 5 fotogramas (Mayús + →)" disabled>+5f</button>
       </div>
-      <button id="btnAddFreeze" class="warn" title="Congelar el fotograma actual (F)" disabled>❄ +Congelar</button>
+      <button id="btnAddFreeze" class="warn" title="Congelar el fotograma actual (F)" disabled><span class="lbl-full">❄ +Congelar</span><span class="lbl-short">❄+</span></button>
     </div>
     <div class="tl-track" id="tlTrack">
       <div class="tl-active" id="tlActive">
@@ -537,7 +593,7 @@
   <div class="workspace">
     <div class="tabs">
       <div class="tab active" data-tab="freezes">Congel. (<span id="freezeCount">0</span>)</div>
-      <div class="tab" data-tab="title">Título</div>
+      <div class="tab" data-tab="title">Títulos (<span id="titleCountBadge">1</span>)</div>
       <div class="tab" data-tab="settings">Ajustes</div>
       <div class="tab" data-tab="export">Exportar</div>
     </div>
@@ -553,169 +609,183 @@
 
     <!-- TAB: TITLE STUDIO -->
     <div class="tab-pane" id="tab-title">
+      <div class="title-list-row" id="titleListRow"></div>
+
+      <div class="gesture-hint">
+        👆 <b>1 dedo / ratón</b> sobre el vídeo para mover el título · 🤏 <b>2 dedos (pinch zoom)</b> o rueda para cambiar tamaño y girar · Pulsa otro título visible para seleccionarlo.
+      </div>
+
       <div class="title-toolbar">
         <label class="toggle-pill">
           <input type="checkbox" id="titleEnabled">
-          <span>Activar título superpuesto</span>
+          <span>Mostrar este título</span>
         </label>
-        <div style="display:flex; gap:5px; flex-wrap:wrap;">
-          <button type="button" id="btnToggleTitleEye" class="ghost" style="padding:4px 7px; font-size:11px;" title="Mostrar/ocultar vista previa en otros paneles">👁 Fijo</button>
-          <button type="button" id="btnTestTitleAnim" class="warn" style="padding:4px 8px; font-size:11px;">▶ Probar</button>
-          <button type="button" id="btnDownloadTitlePng" class="cyan" style="padding:4px 8px; font-size:11px;" title="Descargar PNG transparente 1920×1080">⬇ PNG</button>
+        <div style="display:flex; gap:4px; flex-wrap:wrap;">
+          <button type="button" id="btnAddTitle" class="primary" style="padding:4px 8px; font-size:11px;" title="Añadir otro título">+ Nuevo</button>
+          <button type="button" id="btnDupTitle" style="padding:4px 7px; font-size:11px;" title="Duplicar título actual">📋</button>
+          <button type="button" id="btnDelTitle" class="danger" style="padding:4px 7px; font-size:11px;" title="Eliminar título actual">🗑</button>
+          <button type="button" id="btnToggleTitleEye" class="ghost" style="padding:4px 7px; font-size:11px;" title="Mantener visibles los títulos en otras pestañas">👁</button>
+          <button type="button" id="btnTestTitleAnim" class="warn" style="padding:4px 8px; font-size:11px;" title="Probar animación del título actual">▶ Probar</button>
+          <button type="button" id="btnDownloadTitlePng" class="cyan" style="padding:4px 7px; font-size:11px;" title="Descargar PNG transparente del título seleccionado">⬇ PNG</button>
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-title">Texto y pegatina</div>
-        <div style="display:flex; flex-direction:column; gap:6px;">
-          <textarea id="titleText" class="title-input" rows="2" placeholder="Ej: ¡VAYA POSES!&#10;Grupo 2026"></textarea>
+      <div id="titleEditorBody">
+        <div class="card">
+          <div class="card-title">Texto y pegatina <span id="titleSelectedIdx" style="text-transform:none; color:var(--accent-2);">#1</span></div>
+          <div style="display:flex; flex-direction:column; gap:6px;">
+            <textarea id="titleText" class="title-input" rows="2" placeholder="Ej: ¡VAYA POSES!&#10;Grupo 2026"></textarea>
+            <div class="grid-2" style="margin-bottom:0;">
+              <input type="text" id="titleSubtitle" placeholder="Subtítulo opcional (ej: Madrid)">
+              <label class="toggle-pill" style="justify-content:center; background:var(--bg); border:1px solid var(--border); border-radius:6px; font-size:11.5px; padding:4px 6px;">
+                <input type="checkbox" id="titleUppercase" checked>
+                <span>MAYÚSCULAS</span>
+              </label>
+            </div>
+            <div class="emoji-row" id="emojiRow"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">20 Diseños divertidos <span id="titleDesignName" style="text-transform:none; color:var(--freeze); font-weight:700;">Cómic ¡BAM!</span></div>
+          <div class="design-grid" id="designGrid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Tipografía y estilo visual</div>
+          <div class="grid-2" style="margin-bottom:7px;">
+            <div class="mini-in">
+              <span>Tipo de letra</span>
+              <select id="titleFont"></select>
+            </div>
+            <div class="mini-in">
+              <span>Efecto / Sombra</span>
+              <select id="titleShadow">
+                <option value="hard">Cómic sólida 3D</option>
+                <option value="soft">Sombra suave</option>
+                <option value="neon">Resplandor neón</option>
+                <option value="glitch">Glitch RGB</option>
+                <option value="extrude">Extrusión 3D</option>
+                <option value="none">Sin sombra</option>
+              </select>
+            </div>
+            <div class="mini-in">
+              <span>Degradado texto</span>
+              <select id="titleGradient">
+                <option value="none">Color sólido</option>
+                <option value="vertical">Degradado vertical</option>
+                <option value="horizontal">Degradado horizontal</option>
+                <option value="rainbow">Arcoíris fiesta</option>
+              </select>
+            </div>
+            <div class="mini-in">
+              <span>Animación entrada/salida</span>
+              <select id="titleAnim">
+                <option value="bounce">Rebote elástico</option>
+                <option value="fade">Fundido suave</option>
+                <option value="slideUp">Subir desde abajo</option>
+                <option value="slideDown">Bajar desde arriba</option>
+                <option value="slideLeft">Entrar izquierda</option>
+                <option value="slideRight">Entrar derecha</option>
+                <option value="float">Flotar suave</option>
+                <option value="shake">Vibrar / Fiesta</option>
+                <option value="swing">Balanceo / Columpio</option>
+                <option value="flash">Destello neón</option>
+                <option value="none">Fijo (corte limpio)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="color-grid">
+            <div class="color-cell"><span>Color 1</span><input type="color" id="titleColor1" value="#dc2626"></div>
+            <div class="color-cell"><span>Color 2</span><input type="color" id="titleColor2" value="#fef08a"></div>
+            <div class="color-cell"><span>Trazo</span><input type="color" id="titleStrokeColor" value="#111827"></div>
+            <div class="color-cell"><span>Fondo</span><input type="color" id="titleBgColor" value="#facc15"></div>
+          </div>
+
           <div class="grid-2" style="margin-bottom:0;">
-            <input type="text" id="titleSubtitle" placeholder="Subtítulo opcional (ej: Madrid)">
-            <label class="toggle-pill" style="justify-content:center; background:var(--bg); border:1px solid var(--border); border-radius:6px; font-size:11.5px; padding:4px 6px;">
-              <input type="checkbox" id="titleUppercase" checked>
-              <span>MAYÚSCULAS</span>
-            </label>
-          </div>
-          <div class="emoji-row" id="emojiRow"></div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-title">Diseños divertidos <span id="titleDesignName" style="text-transform:none; color:var(--freeze); font-weight:700;">Cómic ¡BAM!</span></div>
-        <div class="design-grid" id="designGrid"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-title">Tipografía y estilo visual</div>
-        <div class="grid-2" style="margin-bottom:7px;">
-          <div class="mini-in">
-            <span>Tipo de letra</span>
-            <select id="titleFont"></select>
-          </div>
-          <div class="mini-in">
-            <span>Efecto / Sombra</span>
-            <select id="titleShadow">
-              <option value="hard">Cómic sólida 3D</option>
-              <option value="soft">Sombra suave</option>
-              <option value="neon">Resplandor neón</option>
-              <option value="glitch">Glitch RGB</option>
-              <option value="extrude">Extrusión 3D</option>
-              <option value="none">Sin sombra</option>
-            </select>
-          </div>
-          <div class="mini-in">
-            <span>Degradado texto</span>
-            <select id="titleGradient">
-              <option value="none">Color sólido</option>
-              <option value="vertical">Degradado vertical</option>
-              <option value="horizontal">Degradado horizontal</option>
-              <option value="rainbow">Arcoíris fiesta</option>
-            </select>
-          </div>
-          <div class="mini-in">
-            <span>Animación entrada/salida</span>
-            <select id="titleAnim">
-              <option value="bounce">Rebote elástico</option>
-              <option value="fade">Fundido suave</option>
-              <option value="slideUp">Subir desde abajo</option>
-              <option value="slideDown">Bajar desde arriba</option>
-              <option value="slideLeft">Entrar izquierda</option>
-              <option value="slideRight">Entrar derecha</option>
-              <option value="float">Flotar suave</option>
-              <option value="shake">Vibrar / Fiesta</option>
-              <option value="swing">Balanceo / Columpio</option>
-              <option value="flash">Destello neón</option>
-              <option value="none">Fijo (corte limpio)</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="color-grid">
-          <div class="color-cell"><span>Color 1</span><input type="color" id="titleColor1" value="#dc2626"></div>
-          <div class="color-cell"><span>Color 2</span><input type="color" id="titleColor2" value="#fef08a"></div>
-          <div class="color-cell"><span>Trazo</span><input type="color" id="titleStrokeColor" value="#111827"></div>
-          <div class="color-cell"><span>Fondo</span><input type="color" id="titleBgColor" value="#facc15"></div>
-        </div>
-
-        <div class="grid-2" style="margin-bottom:0;">
-          <div class="slider-row">
-            <label>Tamaño <b id="lblTitleSize">118px</b></label>
-            <input type="range" id="titleSize" min="42" max="180" value="118">
-          </div>
-          <div class="slider-row">
-            <label>Grosor borde <b id="lblTitleStroke">10px</b></label>
-            <input type="range" id="titleStrokeWidth" min="0" max="18" value="10">
-          </div>
-          <div class="slider-row">
-            <label>Inclinación <b id="lblTitleRot">-5°</b></label>
-            <input type="range" id="titleRotation" min="-18" max="18" value="-5">
-          </div>
-          <div class="slider-row">
-            <label>Opacidad fondo <b id="lblTitleBgOp">98%</b></label>
-            <input type="range" id="titleBgOpacity" min="0" max="100" value="98">
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-title">Posición y momento en pantalla</div>
-        <div class="pos-wrap" style="margin-bottom:8px;">
-          <div class="pos-grid" id="posGrid">
-            <button type="button" class="pos-btn" data-anchor="tl">↖</button>
-            <button type="button" class="pos-btn" data-anchor="top">⬆</button>
-            <button type="button" class="pos-btn" data-anchor="tr">↗</button>
-            <button type="button" class="pos-btn" data-anchor="left">⬅</button>
-            <button type="button" class="pos-btn" data-anchor="center">•</button>
-            <button type="button" class="pos-btn" data-anchor="right">➡</button>
-            <button type="button" class="pos-btn" data-anchor="bl">↙</button>
-            <button type="button" class="pos-btn" data-anchor="bottom">⬇</button>
-            <button type="button" class="pos-btn" data-anchor="br">↘</button>
-          </div>
-          <div>
             <div class="slider-row">
-              <label>Ajuste X <b id="lblTitleOffX">0px</b></label>
-              <input type="range" id="titleOffsetX" min="-500" max="500" value="0">
+              <label>Tamaño (o pinch) <b id="lblTitleSize">118px</b></label>
+              <input type="range" id="titleSize" min="32" max="240" value="118">
             </div>
-            <div class="slider-row" style="margin-bottom:2px;">
-              <label>Ajuste Y <b id="lblTitleOffY">0px</b></label>
-              <input type="range" id="titleOffsetY" min="-350" max="350" value="0">
+            <div class="slider-row">
+              <label>Grosor borde <b id="lblTitleStroke">10px</b></label>
+              <input type="range" id="titleStrokeWidth" min="0" max="18" value="10">
             </div>
-            <button type="button" class="ghost" id="btnCenterTitleOffset" style="padding:2px 7px; font-size:10.5px;">Centrar ajuste</button>
+            <div class="slider-row">
+              <label>Inclinación <b id="lblTitleRot">-5°</b></label>
+              <input type="range" id="titleRotation" min="-35" max="35" value="-5">
+            </div>
+            <div class="slider-row">
+              <label>Opacidad fondo <b id="lblTitleBgOp">98%</b></label>
+              <input type="range" id="titleBgOpacity" min="0" max="100" value="98">
+            </div>
           </div>
         </div>
 
-        <div class="grid-2" style="margin-bottom:6px;">
-          <div class="mini-in">
-            <span>Cuándo aparece</span>
-            <select id="titleTimingMode">
-              <option value="intro">Al inicio (Intro)</option>
-              <option value="outro">Al final (Outro)</option>
-              <option value="full">En todo el vídeo</option>
-              <option value="custom">Personalizado</option>
-            </select>
-          </div>
-          <div class="mini-in">
-            <span>Duración (s)</span>
-            <input type="number" id="titleDuration" step="0.1" min="0.4" max="60" value="3.5">
-          </div>
-        </div>
-        <div class="grid-2" style="margin-bottom:0;">
-          <div class="mini-in" id="titleCustomStartWrap">
-            <span>Inicio (s)</span>
-            <input type="number" id="titleStartTime" step="0.1" min="0" value="0">
-          </div>
-          <div class="grid-2" style="margin-bottom:0; gap:4px;">
-            <div class="mini-in">
-              <span>Entrada (s)</span>
-              <input type="number" id="titleAnimIn" step="0.05" min="0" max="4" value="0.65">
+        <div class="card">
+          <div class="card-title">Posición y momento en pantalla</div>
+          <div class="pos-wrap" style="margin-bottom:8px;">
+            <div class="pos-grid" id="posGrid">
+              <button type="button" class="pos-btn" data-anchor="tl">↖</button>
+              <button type="button" class="pos-btn" data-anchor="top">⬆</button>
+              <button type="button" class="pos-btn" data-anchor="tr">↗</button>
+              <button type="button" class="pos-btn" data-anchor="left">⬅</button>
+              <button type="button" class="pos-btn" data-anchor="center">•</button>
+              <button type="button" class="pos-btn" data-anchor="right">➡</button>
+              <button type="button" class="pos-btn" data-anchor="bl">↙</button>
+              <button type="button" class="pos-btn" data-anchor="bottom">⬇</button>
+              <button type="button" class="pos-btn" data-anchor="br">↘</button>
             </div>
-            <div class="mini-in">
-              <span>Salida (s)</span>
-              <input type="number" id="titleAnimOut" step="0.05" min="0" max="4" value="0.45">
+            <div>
+              <div class="slider-row">
+                <label>Ajuste X <b id="lblTitleOffX">0px</b></label>
+                <input type="range" id="titleOffsetX" min="-820" max="820" value="0">
+              </div>
+              <div class="slider-row" style="margin-bottom:2px;">
+                <label>Ajuste Y <b id="lblTitleOffY">0px</b></label>
+                <input type="range" id="titleOffsetY" min="-460" max="460" value="0">
+              </div>
+              <button type="button" class="ghost" id="btnCenterTitleOffset" style="padding:2px 7px; font-size:10.5px;">Centrar ajuste</button>
             </div>
           </div>
+
+          <div class="grid-2" style="margin-bottom:6px;">
+            <div class="mini-in">
+              <span>Cuándo aparece</span>
+              <select id="titleTimingMode">
+                <option value="intro">Al inicio (Intro)</option>
+                <option value="outro">Al final (Outro)</option>
+                <option value="full">En todo el vídeo</option>
+                <option value="custom">Personalizado</option>
+              </select>
+            </div>
+            <div class="mini-in">
+              <span>Duración (s)</span>
+              <input type="number" id="titleDuration" step="0.1" min="0.4" max="120" value="3.5">
+            </div>
+          </div>
+          <div class="grid-2" style="margin-bottom:0;">
+            <div class="mini-in" id="titleCustomStartWrap">
+              <span style="display:flex; justify-content:space-between; align-items:center;">
+                Inicio salida (s)
+                <button type="button" class="ghost" id="btnTitleStartHere" style="padding:0 5px; font-size:10px;">⌖ Aquí</button>
+              </span>
+              <input type="number" id="titleStartTime" step="0.1" min="0" value="0">
+            </div>
+            <div class="grid-2" style="margin-bottom:0; gap:4px;">
+              <div class="mini-in">
+                <span>Entrada (s)</span>
+                <input type="number" id="titleAnimIn" step="0.05" min="0" max="4" value="0.65">
+              </div>
+              <div class="mini-in">
+                <span>Salida (s)</span>
+                <input type="number" id="titleAnimOut" step="0.05" min="0" max="4" value="0.45">
+              </div>
+            </div>
+          </div>
+          <div id="titleTimingHint" style="margin-top:6px; font-size:10.5px; color:var(--muted);"></div>
         </div>
-        <div id="titleTimingHint" style="margin-top:6px; font-size:10.5px; color:var(--muted);"></div>
       </div>
     </div>
 
@@ -769,24 +839,34 @@
 
       <div class="card">
         <div class="card-title">Audio <span id="audioName" style="text-transform:none; font-weight:500; color:var(--text);">Ninguno</span></div>
-        <div class="grid-2" style="margin-bottom:6px;">
+        <div class="audio-meta-line" id="audioMetaLine">Sin pista de reemplazo (usará audio original o silencio).</div>
+        <div class="grid-3">
           <div class="mini-in">
-            <span>Inicio del audio (s)</span>
+            <span>Inicio audio (s)</span>
             <input type="number" id="audioOffset" value="0" step="0.1" min="0">
           </div>
           <div class="mini-in">
-            <span>Si no hay audio externo</span>
-            <select id="noExternalAudioMode">
-              <option value="keep">Mantener audio original</option>
-              <option value="mute">Silenciar (AAC silencio)</option>
-            </select>
+            <span>Fade In (s)</span>
+            <input type="number" id="audioFadeIn" value="0.5" step="0.1" min="0" max="15">
           </div>
+          <div class="mini-in">
+            <span>Fade Out (s)</span>
+            <input type="number" id="audioFadeOut" value="1.0" step="0.1" min="0" max="15">
+          </div>
+        </div>
+        <div class="mini-in" style="margin-bottom:7px;">
+          <span>Si no hay audio externo</span>
+          <select id="noExternalAudioMode">
+            <option value="keep">Mantener audio original (con fades)</option>
+            <option value="mute">Silenciar (AAC silencio)</option>
+          </select>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           <label class="file-btn">
             🎵 Elegir audio
             <input type="file" id="audioInputSettings" accept="audio/*">
           </label>
+          <button type="button" id="btnTestAudio" class="cyan" disabled>▶ Probar audio</button>
           <button id="btnClearAudio" class="danger" disabled>Quitar audio</button>
         </div>
       </div>
@@ -811,9 +891,26 @@
     <div class="tab-pane" id="tab-export">
       <div class="specs-note">
         <b>Salida:</b> 1920×1080 Progresivo · FPS original preservado · H.264 VBR 2 pases (destino <b>9.5 Mbps</b> / máx <b>40 Mbps</b>) · Audio <b>AAC 48 kHz 192 kbps</b>.
-        <br><b>Segundo plano:</b> Activa Wake Lock, audio silencioso en bucle y Media Session para mantener el proceso activo al apagar la pantalla del móvil.
+        <br><b>Segundo plano:</b> Wake Lock, audio silencioso en bucle, Media Session y progreso en la barra de título del navegador.
       </div>
       <div class="warn-note" id="exportEnvWarn"></div>
+
+      <div class="card">
+        <div class="card-title">Carpeta de destino y notificaciones</div>
+        <div class="folder-row" style="margin-bottom:6px;">
+          <button type="button" id="btnPickFolder" class="cyan">📁 Carpeta</button>
+          <div class="folder-name" id="exportFolderName">Descargas del navegador (sin carpeta fijada)</div>
+          <button type="button" id="btnClearFolder" class="danger" style="padding:5px 8px; display:none;" title="Quitar carpeta fija">✕</button>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <label class="toggle-pill" style="font-size:11.5px; font-weight:600;">
+            <input type="checkbox" id="askFolderOnExport" checked>
+            <span>Preguntar carpeta al exportar</span>
+          </label>
+          <button type="button" id="btnEnableNotify" style="padding:4px 8px; font-size:11px;">🔔 Activar alertas</button>
+        </div>
+        <div id="exportFolderHint" style="font-size:10.5px; color:var(--muted); margin-top:5px; line-height:1.35;"></div>
+      </div>
 
       <div class="grid-2" style="margin-bottom:8px; align-items:end;">
         <div class="field" style="padding:6px 8px;">
@@ -857,6 +954,7 @@
         </div>
         <details>
           <summary>Ver comando exacto de 2 pases</summary>
+          <div id="cliTitleNote" style="font-size:10.5px; color:var(--freeze); margin-top:5px; display:none;"></div>
           <pre class="code-box" id="cmdPreview">Carga un vídeo o proyecto para ver el comando.</pre>
         </details>
       </div>
@@ -883,20 +981,18 @@
         <li>En <b>Ajustes</b> puedes fijar manualmente el FPS si tu cámara graba a 25/30/50/60 fps para que el avance frame a frame sea exacto desde el primer segundo.</li>
         <li>Ve a <b>Exportar 1080p</b> para renderizar MP4 con H.264 VBR 2 pases o copiar el comando nativo para PC/Termux.</li>
       </ol>
-      <h4>Título superpuesto (nuevo en v1.3.0)</h4>
+      <h4>Novedades v1.4.0</h4>
       <ul>
-        <li>En la pestaña <b>Título</b> puedes añadir un título y subtítulo con <b>12 diseños divertidos</b> (Cómic ¡BAM!, Neón, Retro 80s, Polaroid, Bocadillo Pop, Cine, Arcade, Pegatina, Fiesta/Confeti, VHS Glitch, Pizarra y Minimal), <b>10 fuentes del sistema</b> (sin internet), degradados, bordes, extrusión 3D, emoji, inclinación, rejilla de posición 3×3 y <b>11 animaciones</b>.</li>
-        <li>El título se exporta como capa PNG transparente de 1920×1080 directamente en el MP4 final (en ambos pases VBR) sin depender de fuentes externas en FFmpeg. También tienes el botón <b>⬇ PNG</b> si usas el comando nativo en PC o Termux.</li>
-      </ul>
-      <h4>Novedades previas (v1.2.0)</h4>
-      <ul>
-        <li>Motor FFmpeg en Web Worker clásico propio y botones frame a frame (<code>−5f / −1f / +1f / +5f</code> + <code>⌖ Aquí</code>).</li>
+        <li><b>Múltiples títulos + 20 diseños divertidos:</b> añade, duplica y combina varios títulos a la vez (por ejemplo Intro, un globo de texto en una pose y Outro). Se añaden 8 estilos nuevos: <i>Última Hora</i>, <i>Se Busca</i>, <i>Vaporwave</i>, <i>Sello Pop</i>, <i>Premio / VIP</i>, <i>Nube / Idea</i>, <i>¡Fuego!</i> y <i>Portada Revista</i>.</li>
+        <li><b>Mover y redimensionar con dedo y pinch zoom:</b> arrastra cualquier título directamente sobre el vídeo 16:9 con 1 dedo/ratón y usa <b>2 dedos (pinch zoom)</b> o rueda para cambiar tamaño y girar.</li>
+        <li><b>Audio con fades y vista previa desde aquí:</b> configura <i>Inicio audio</i>, <i>Fade In</i> y <i>Fade Out</i> de audio (y pruébalo al momento con <b>▶ Probar audio</b>). Usa <b>▶ Aquí</b> (o el botón <b>▶</b> en cada pose) para previsualizar el montaje desde el punto seleccionado.</li>
+        <li><b>Carpeta de exportación y notificaciones:</b> elige carpeta destino antes de codificar para guardar automáticamente el MP4 al terminar (compatible en Chrome/Edge de escritorio; en móviles sin selector de carpeta se descarga automáticamente) y sigue el progreso y la finalización en la <b>barra de título</b>, <i>Media Session</i> y alertas del sistema.</li>
       </ul>
       <h4>Instalar como app (Chrome / Android)</h4>
       <p>Si no aparece el botón <b>Instalar</b>, abre el menú <b>⋮</b> de Chrome y elige <b>Instalar aplicación</b> o <b>Añadir a pantalla de inicio</b>. La app y tus proyectos JSON funcionan sin conexión.</p>
     </div>
     <div class="modal-foot">
-      <div>Versión de la PWA: <b id="verText">1.3.0</b> · Última versión: <b id="dateText">29/12/2026</b></div>
+      <div>Versión de la PWA: <b id="verText">1.4.0</b> · Última versión: <b id="dateText">29/12/2026</b></div>
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
         <span>Service Worker activo: <b id="swCacheText">comprobando...</b> <span class="sw-warn" id="swMismatchWarn">(⚠ no coincide con APP_VERSION)</span></span>
         <button id="btnCheckUpdate" style="padding:3px 8px; font-size:11px;">Buscar actualización</button>
@@ -914,13 +1010,13 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.3.0';
+  const APP_VERSION = '1.4.0';
   const APP_DATE = '29/12/2026';
   const EXPECTED_CACHE = 'freezeflow-v' + APP_VERSION;
   const LS_KEY = 'freezeflow_project_v1';
   const IDB_NAME = 'freezeflow-db';
   const IDB_STORE = 'kv';
-  const SCHEMA_VERSION = 3;
+  const SCHEMA_VERSION = 4;
 
   const $ = id => document.getElementById(id);
 
@@ -937,7 +1033,7 @@
     { id: 'system', label: 'Sistema Limpia', stack: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' }
   ];
 
-  const TITLE_EMOJIS = ['', '💥', '🎉', '😂', '🔥', '📸', '⭐', '❤️', '🎶', '🌴', '🎂', '🥂', '🚀', '✨', '🤯', '😎', '👑', '⚡', '🎬'];
+  const TITLE_EMOJIS = ['', '💥', '🎉', '😂', '🔥', '📸', '⭐', '❤️', '🎶', '🌴', '🎂', '🥂', '🚀', '✨', '🤯', '😎', '👑', '⚡', '🎬', '🚨', '🤠', '💭', '🏆', '💯', '✅', '📺', '🌈'];
 
   const TITLE_DESIGNS = [
     { id: 'comic', name: 'Cómic ¡BAM!', swatch: 'linear-gradient(135deg,#facc15,#f97316)', swatchText: '#111', tag: 'BAM!',
@@ -963,42 +1059,66 @@
     { id: 'chalk', name: 'Pizarra', swatch: '#1f3a2e', swatchText: '#fef9c3', tag: 'TIZA',
       preset: { font: 'hand', color1: '#fef9c3', color2: '#ffffff', strokeColor: '#1f3a2e', bgColor: '#1f3a2e', gradient: 'none', strokeWidth: 0, shadowStyle: 'soft', bgOpacity: 95, rotation: -1, size: 92, uppercase: false, anim: 'float', emoji: '✨' } },
     { id: 'clean', name: 'Minimal', swatch: 'rgba(15,23,42,.85)', swatchText: '#f8fafc', tag: 'CLEAN',
-      preset: { font: 'system', color1: '#f8fafc', color2: '#cbd5e1', strokeColor: '#0f172a', bgColor: '#0f172a', gradient: 'none', strokeWidth: 0, shadowStyle: 'soft', bgOpacity: 58, rotation: 0, size: 88, uppercase: false, anim: 'fade', emoji: '' } }
+      preset: { font: 'system', color1: '#f8fafc', color2: '#cbd5e1', strokeColor: '#0f172a', bgColor: '#0f172a', gradient: 'none', strokeWidth: 0, shadowStyle: 'soft', bgOpacity: 58, rotation: 0, size: 88, uppercase: false, anim: 'fade', emoji: '' } },
+    { id: 'breaking', name: 'Última Hora', swatch: 'linear-gradient(90deg,#991b1b,#dc2626)', swatchText: '#fff', tag: 'LIVE',
+      preset: { font: 'bold', color1: '#ffffff', color2: '#fee2e2', strokeColor: '#450a0a', bgColor: '#dc2626', gradient: 'none', strokeWidth: 2, shadowStyle: 'hard', bgOpacity: 95, rotation: 0, size: 92, uppercase: true, anim: 'slideLeft', emoji: '🚨' } },
+    { id: 'wanted', name: 'Se Busca', swatch: 'linear-gradient(135deg,#f5deb3,#d6b37c)', swatchText: '#451a03', tag: 'WANTED',
+      preset: { font: 'serif', color1: '#451a03', color2: '#78350f', strokeColor: '#fef3c7', bgColor: '#efe1bc', gradient: 'vertical', strokeWidth: 2, shadowStyle: 'soft', bgOpacity: 96, rotation: -2, size: 98, uppercase: true, anim: 'bounce', emoji: '🤠' } },
+    { id: 'vapor', name: 'Vaporwave', swatch: 'linear-gradient(135deg,#f9a8d4,#a78bfa,#67e8f9)', swatchText: '#1e1b4b', tag: 'VAPOR',
+      preset: { font: 'condensed', color1: '#ffffff', color2: '#a5f3fc', strokeColor: '#581c87', bgColor: '#f472b6', gradient: 'horizontal', strokeWidth: 6, shadowStyle: 'neon', bgOpacity: 82, rotation: -2, size: 108, uppercase: true, anim: 'float', emoji: '🌈' } },
+    { id: 'stamp', name: 'Sello Pop', swatch: 'transparent', swatchText: '#ef4444', tag: 'APROB',
+      preset: { font: 'impact', color1: '#dc2626', color2: '#b91c1c', strokeColor: '#ffffff', bgColor: '#dc2626', gradient: 'none', strokeWidth: 6, shadowStyle: 'none', bgOpacity: 95, rotation: -12, size: 112, uppercase: true, anim: 'bounce', emoji: '✅' } },
+    { id: 'gold', name: 'Premio / VIP', swatch: 'linear-gradient(135deg,#18181b,#3f3f46,#18181b)', swatchText: '#fbbf24', tag: 'VIP★',
+      preset: { font: 'cine', color1: '#fef08a', color2: '#d97706', strokeColor: '#18181b', bgColor: '#09090b', gradient: 'vertical', strokeWidth: 3, shadowStyle: 'extrude', bgOpacity: 90, rotation: 0, size: 104, uppercase: true, anim: 'fade', emoji: '🏆' } },
+    { id: 'cloud', name: 'Nube / Idea', swatch: '#f8fafc', swatchText: '#0ea5e9', tag: 'IDEA',
+      preset: { font: 'comic', color1: '#0284c7', color2: '#6366f1', strokeColor: '#ffffff', bgColor: '#f8fafc', gradient: 'horizontal', strokeWidth: 3, shadowStyle: 'soft', bgOpacity: 97, rotation: 2, size: 88, uppercase: false, anim: 'float', emoji: '💭' } },
+    { id: 'fire', name: '¡Fuego!', swatch: 'linear-gradient(135deg,#7c2d12,#ea580c,#facc15)', swatchText: '#fff', tag: 'FIRE',
+      preset: { font: 'impact', color1: '#fef08a', color2: '#ef4444', strokeColor: '#431407', bgColor: '#ea580c', gradient: 'vertical', strokeWidth: 10, shadowStyle: 'hard', bgOpacity: 94, rotation: -3, size: 116, uppercase: true, anim: 'shake', emoji: '🔥' } },
+    { id: 'magazine', name: 'Portada', swatch: 'linear-gradient(135deg,#0f172a,#1e293b)', swatchText: '#f43f5e', tag: 'COVER',
+      preset: { font: 'serif', color1: '#ffffff', color2: '#fecdd3', strokeColor: '#0f172a', bgColor: '#f43f5e', gradient: 'none', strokeWidth: 0, shadowStyle: 'soft', bgOpacity: 92, rotation: 0, size: 100, uppercase: true, anim: 'slideDown', emoji: '💯' } }
   ];
 
-  function createDefaultTitle() {
+  function makeTitleId() {
+    return 't_' + Date.now().toString(36) + '_' + Math.floor(Math.random() * 9999);
+  }
+
+  function createDefaultTitle(idx = 0) {
+    const presetPool = ['comic', 'bubble', 'party', 'neon', 'fire', 'wanted', 'vapor', 'gold'];
+    const designId = presetPool[idx % presetPool.length];
+    const dObj = TITLE_DESIGNS.find(x => x.id === designId) || TITLE_DESIGNS[0];
     return {
+      id: makeTitleId(),
       enabled: false,
-      text: '¡VAYA POSES!',
+      text: idx === 0 ? '¡VAYA POSES!' : `TÍTULO #${idx + 1}`,
       subtitle: '',
-      emoji: '🎉',
-      design: 'comic',
-      font: 'impact',
-      color1: '#dc2626',
-      color2: '#fef08a',
-      strokeColor: '#111827',
-      bgColor: '#facc15',
-      gradient: 'vertical',
-      strokeWidth: 10,
-      shadowStyle: 'hard',
-      size: 118,
-      bgOpacity: 98,
-      rotation: -5,
-      uppercase: true,
-      anchor: 'top',
+      emoji: dObj.preset.emoji || '🎉',
+      design: dObj.id,
+      font: dObj.preset.font,
+      color1: dObj.preset.color1,
+      color2: dObj.preset.color2,
+      strokeColor: dObj.preset.strokeColor,
+      bgColor: dObj.preset.bgColor,
+      gradient: dObj.preset.gradient,
+      strokeWidth: dObj.preset.strokeWidth,
+      shadowStyle: dObj.preset.shadowStyle,
+      size: dObj.preset.size,
+      bgOpacity: dObj.preset.bgOpacity,
+      rotation: dObj.preset.rotation,
+      uppercase: dObj.preset.uppercase,
+      anchor: idx === 0 ? 'top' : (idx === 1 ? 'bottom' : 'center'),
       offsetX: 0,
       offsetY: 0,
-      timingMode: 'intro',
+      timingMode: idx === 0 ? 'intro' : (idx === 1 ? 'outro' : 'custom'),
       startTime: 0,
       duration: 3.5,
-      anim: 'bounce',
+      anim: dObj.preset.anim,
       animIn: 0.65,
       animOut: 0.45
     };
   }
 
-  function sanitizeTitle(raw) {
-    const d = createDefaultTitle();
+  function sanitizeTitle(raw, idx = 0) {
+    const d = createDefaultTitle(idx);
     if (!raw || typeof raw !== 'object') return d;
     const validDesigns = TITLE_DESIGNS.map(x => x.id);
     const validFonts = TITLE_FONTS.map(x => x.id);
@@ -1009,6 +1129,7 @@
     const validAnims = ['none','fade','slideUp','slideDown','slideLeft','slideRight','bounce','float','shake','swing','flash'];
     const hexOr = (v, fb) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) ? v : fb;
     return {
+      id: (typeof raw.id === 'string' && raw.id) ? raw.id : makeTitleId(),
       enabled: Boolean(raw.enabled),
       text: typeof raw.text === 'string' ? raw.text.slice(0, 140) : d.text,
       subtitle: typeof raw.subtitle === 'string' ? raw.subtitle.slice(0, 100) : '',
@@ -1022,13 +1143,13 @@
       gradient: validGrads.includes(raw.gradient) ? raw.gradient : d.gradient,
       strokeWidth: clamp(Number.isFinite(Number(raw.strokeWidth)) ? Number(raw.strokeWidth) : d.strokeWidth, 0, 18),
       shadowStyle: validShadows.includes(raw.shadowStyle) ? raw.shadowStyle : d.shadowStyle,
-      size: clamp(Number.isFinite(Number(raw.size)) ? Number(raw.size) : d.size, 42, 180),
+      size: clamp(Number.isFinite(Number(raw.size)) ? Number(raw.size) : d.size, 32, 240),
       bgOpacity: clamp(Number.isFinite(Number(raw.bgOpacity)) ? Number(raw.bgOpacity) : d.bgOpacity, 0, 100),
-      rotation: clamp(Number.isFinite(Number(raw.rotation)) ? Number(raw.rotation) : d.rotation, -18, 18),
+      rotation: clamp(Number.isFinite(Number(raw.rotation)) ? Number(raw.rotation) : d.rotation, -35, 35),
       uppercase: typeof raw.uppercase === 'boolean' ? raw.uppercase : d.uppercase,
       anchor: validAnchors.includes(raw.anchor) ? raw.anchor : d.anchor,
-      offsetX: clamp(Number.isFinite(Number(raw.offsetX)) ? Number(raw.offsetX) : 0, -500, 500),
-      offsetY: clamp(Number.isFinite(Number(raw.offsetY)) ? Number(raw.offsetY) : 0, -350, 350),
+      offsetX: clamp(Number.isFinite(Number(raw.offsetX)) ? Number(raw.offsetX) : 0, -820, 820),
+      offsetY: clamp(Number.isFinite(Number(raw.offsetY)) ? Number(raw.offsetY) : 0, -460, 460),
       timingMode: validTiming.includes(raw.timingMode) ? raw.timingMode : d.timingMode,
       startTime: Math.max(0, Number.isFinite(Number(raw.startTime)) ? Number(raw.startTime) : 0),
       duration: clamp(Number.isFinite(Number(raw.duration)) ? Number(raw.duration) : d.duration, 0.4, 120),
@@ -1054,14 +1175,27 @@
     fadeInDur: 1.0,
     fadeOutDur: 1.0,
     audioOffset: 0,
+    audioFadeIn: 0.5,
+    audioFadeOut: 1.0,
+    audioDuration: 0,
+    audioTestTimer: null,
     noExternalAudioMode: 'keep',
     fpsOverride: 'auto',
     x264Preset: 'fast',
-    title: createDefaultTitle(),
+    titles: [],
+    selectedTitleId: null,
     pinTitlePreview: false,
     activeTab: 'freezes',
     testingTitleAnim: false,
     titleAnimRaf: null,
+    titleHitBoxes: [],
+    exportDirHandle: null,
+    exportSaveHandle: null,
+    askFolderOnExport: true,
+    notificationsEnabled: true,
+    lastNotifyAt: 0,
+    lastNotifyPct: -1,
+    exportDonePendingReset: false,
     freezes: [], // { id, time, dur: null|number, speedAfter: null|number, label: string }
     selectedFreezeId: null,
     detectedFps: 30,
@@ -1169,12 +1303,129 @@
     return parseInt(m[1], 10) * 3600 + parseInt(m[2], 10) * 60 + parseFloat(m[3]);
   }
 
-  function setProgressBar(pct, mode = 'normal') {
+  const BASE_DOC_TITLE = 'FreezeFlow Studio';
+
+  function updateDocTitle(text) {
+    try { document.title = text || BASE_DOC_TITLE; } catch (_) {}
+  }
+
+  function updateMediaSessionTitle(text) {
+    try {
+      if ('mediaSession' in navigator && typeof MediaMetadata !== 'undefined') {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: text || 'Renderizando vídeo 1080p...',
+          artist: 'FreezeFlow Studio'
+        });
+      }
+    } catch (_) {}
+  }
+
+  function updateNotifyBtnUI() {
+    const btn = $('btnEnableNotify');
+    if (!btn) return;
+    if (!('Notification' in window)) {
+      btn.textContent = '🔔 No soportado';
+      btn.disabled = true;
+      return;
+    }
+    if (Notification.permission === 'granted' && state.notificationsEnabled) {
+      btn.textContent = '🔔 Alertas activas';
+      btn.className = 'cyan';
+    } else if (Notification.permission === 'denied') {
+      btn.textContent = '🔕 Bloqueadas';
+      btn.className = 'ghost';
+    } else {
+      btn.textContent = '🔔 Activar alertas';
+      btn.className = '';
+    }
+  }
+
+  function sendSystemNotification(title, body, opts = {}) {
+    if (!state.notificationsEnabled) return;
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const now = Date.now();
+    if (!opts.force) {
+      const pctDelta = Math.abs((opts.pct ?? 0) - state.lastNotifyPct);
+      if (now - state.lastNotifyAt < 4000 && pctDelta < 10) return;
+    }
+    state.lastNotifyAt = now;
+    if (opts.pct !== undefined) state.lastNotifyPct = opts.pct;
+
+    const payload = {
+      body,
+      icon: './icon-192.png',
+      badge: './icon-192.png',
+      tag: 'freezeflow-export',
+      silent: Boolean(opts.silent),
+      renotify: Boolean(opts.renotify)
+    };
+    try {
+      if (state.swReg && typeof state.swReg.showNotification === 'function') {
+        state.swReg.showNotification(title, payload).catch(() => {
+          try { new Notification(title, payload); } catch (_) {}
+        });
+      } else {
+        new Notification(title, payload);
+      }
+    } catch (_) {}
+  }
+
+  function getSelectedTitle() {
+    return state.titles.find(t => t.id === state.selectedTitleId) || state.titles[0] || null;
+  }
+
+  function getActiveTitles() {
+    return state.titles.filter(t => t.enabled && (t.text || '').trim().length > 0);
+  }
+
+  function ensureInitialTitle() {
+    if (!Array.isArray(state.titles) || state.titles.length === 0) {
+      const t0 = createDefaultTitle(0);
+      state.titles = [t0];
+      state.selectedTitleId = t0.id;
+    } else if (!state.titles.some(t => t.id === state.selectedTitleId)) {
+      state.selectedTitleId = state.titles[0].id;
+    }
+  }
+
+  function getTitleWindowFor(tCfg, totalOutDur) {
+    const durTotal = Math.max(0.2, Number.isFinite(totalOutDur) ? totalOutDur : 10);
+    let st = 0;
+    let en = durTotal;
+    if (tCfg.timingMode === 'full') {
+      st = 0; en = durTotal;
+    } else if (tCfg.timingMode === 'outro') {
+      const d = Math.min(durTotal, Math.max(0.4, tCfg.duration));
+      st = Math.max(0, durTotal - d);
+      en = durTotal;
+    } else if (tCfg.timingMode === 'custom') {
+      st = clamp(tCfg.startTime, 0, Math.max(0, durTotal - 0.25));
+      en = clamp(st + Math.max(0.4, tCfg.duration), st + 0.25, durTotal);
+    } else {
+      st = 0;
+      en = Math.min(durTotal, Math.max(0.4, tCfg.duration));
+    }
+    return { st, en, dur: Math.max(0.25, en - st) };
+  }
+
+  function setProgressBar(pct, mode = 'normal', stageTag = '') {
     const clamped = clamp(Math.round(pct), 0, 100);
     const bar = $('expBar');
     bar.style.width = clamped + '%';
     bar.className = 'bar-fill' + (mode === 'error' ? ' error' : mode === 'done' ? ' done' : '');
     $('expPct').textContent = clamped + '%';
+    if (mode === 'error') {
+      updateDocTitle(`❌ Error · FreezeFlow`);
+      updateMediaSessionTitle('Error al exportar MP4');
+    } else if (mode === 'done') {
+      updateDocTitle(`✅ 100% Listo · FreezeFlow`);
+      updateMediaSessionTitle('✅ Exportación completada');
+    } else if (state.rendering) {
+      const pfx = stageTag || (state.currentPass === 1 ? 'P1' : 'P2');
+      updateDocTitle(`${pfx} ${clamped}% · FreezeFlow`);
+      updateMediaSessionTitle(`${pfx} ${clamped}% — Renderizando 1080p`);
+      sendSystemNotification(`FreezeFlow · ${pfx} ${clamped}%`, $('expStage').textContent || 'Codificando vídeo...', { silent: true, pct: clamped });
+    }
   }
 
   function buildSilentWavDataUri() {
@@ -1223,11 +1474,14 @@
         fadeInDur: state.fadeInDur,
         fadeOutDur: state.fadeOutDur,
         audioOffset: state.audioOffset,
+        audioFadeIn: state.audioFadeIn,
+        audioFadeOut: state.audioFadeOut,
         noExternalAudioMode: state.noExternalAudioMode,
         fpsOverride: state.fpsOverride,
-        x264Preset: state.x264Preset
+        x264Preset: state.x264Preset,
+        askFolderOnExport: state.askFolderOnExport
       },
-      title: { ...state.title },
+      titles: state.titles.map(t => ({ ...t })),
       freezes: state.freezes.map(f => ({
         id: String(f.id),
         time: Number(f.time.toFixed(3)),
@@ -1260,10 +1514,20 @@
     state.fadeInDur = clamp(parseFloat(s.fadeInDur) || 1.0, 0.05, 15);
     state.fadeOutDur = clamp(parseFloat(s.fadeOutDur) || 1.0, 0.05, 15);
     state.audioOffset = Math.max(0, parseFloat(s.audioOffset) || 0);
+    state.audioFadeIn = Number.isFinite(Number(s.audioFadeIn)) ? clamp(parseFloat(s.audioFadeIn), 0, 15) : 0.5;
+    state.audioFadeOut = Number.isFinite(Number(s.audioFadeOut)) ? clamp(parseFloat(s.audioFadeOut), 0, 15) : 1.0;
     state.noExternalAudioMode = s.noExternalAudioMode === 'mute' ? 'mute' : 'keep';
     state.fpsOverride = typeof s.fpsOverride === 'string' && ['auto','23.976','24','25','29.97','30','50','59.94','60'].includes(s.fpsOverride) ? s.fpsOverride : 'auto';
     state.x264Preset = typeof s.x264Preset === 'string' && ['veryfast','faster','fast','medium','slow'].includes(s.x264Preset) ? s.x264Preset : 'fast';
-    state.title = sanitizeTitle(data.title);
+    if (typeof s.askFolderOnExport === 'boolean') state.askFolderOnExport = s.askFolderOnExport;
+    if (Array.isArray(data.titles)) {
+      state.titles = data.titles.map((t, i) => sanitizeTitle(t, i));
+    } else if (data.title && typeof data.title === 'object') {
+      state.titles = [sanitizeTitle(data.title, 0)];
+    } else {
+      state.titles = [createDefaultTitle(0)];
+    }
+    state.selectedTitleId = state.titles[0]?.id || null;
 
     state.sourceVideoMeta = data.sourceVideoMeta && typeof data.sourceVideoMeta === 'object' ? {
       name: String(data.sourceVideoMeta.name || ''),
@@ -1448,9 +1712,13 @@
     $('inInput').value = state.trimIn.toFixed(2);
     $('outInput').value = state.trimOut.toFixed(2);
     $('audioOffset').value = state.audioOffset;
+    $('audioFadeIn').value = state.audioFadeIn;
+    $('audioFadeOut').value = state.audioFadeOut;
     $('noExternalAudioMode').value = state.noExternalAudioMode;
     $('fpsOverride').value = state.fpsOverride;
     $('x264Preset').value = state.x264Preset;
+    $('askFolderOnExport').checked = state.askFolderOnExport;
+    updateAudioMetaLine();
   }
 
   function updateControlStates() {
@@ -1467,7 +1735,7 @@
       $('relinkText').textContent = `Proyecto cargado · Falta vincular «${vName}»${aHint}`;
     }
 
-    ['btnPlayRaw','btnPlayPreview','btnStepBack','btnStepFwd','btnStepBack5','btnStepFwd5'].forEach(id => {
+    ['btnPlayRaw','btnPlayPreview','btnPlayFromHere','btnStepBack','btnStepFwd','btnStepBack5','btnStepFwd5'].forEach(id => {
       $(id).disabled = !hasVideo;
     });
     $('btnAddFreeze').disabled = !hasTimeline;
@@ -1477,6 +1745,7 @@
     $('videoLabel').classList.toggle('loaded', hasVideo);
     $('audioLabel').classList.toggle('loaded', Boolean(state.audioFile));
     $('btnClearAudio').disabled = !state.audioFile;
+    $('btnTestAudio').disabled = !state.audioFile;
 
     if (state.audioFile) {
       $('audioName').textContent = state.audioFile.name;
@@ -1611,13 +1880,62 @@
     });
   }
 
+  function updateAudioMetaLine() {
+    const el = $('audioMetaLine');
+    if (!el) return;
+    if (!state.audioFile) {
+      if (state.sourceAudioMeta?.name) {
+        el.textContent = `Pendiente de vincular: ${state.sourceAudioMeta.name}`;
+        el.className = 'audio-meta-line warn';
+      } else {
+        el.textContent = 'Sin pista externa (aplica los fades al audio original o silencio).';
+        el.className = 'audio-meta-line';
+      }
+      return;
+    }
+    const dur = state.audioDuration > 0 ? state.audioDuration : (bgAudio.duration || 0);
+    if (dur > 0 && state.audioOffset >= dur) {
+      el.textContent = `⚠ Inicio (${state.audioOffset.toFixed(1)}s) supera la duración del audio (${fmt(dur)}).`;
+      el.className = 'audio-meta-line warn';
+    } else if (dur > 0) {
+      const rem = Math.max(0, dur - state.audioOffset);
+      el.textContent = `${state.audioFile.name} · Duración: ${fmt(dur)} · Quedan ${fmt(rem)} desde inicio.`;
+      el.className = 'audio-meta-line';
+    } else {
+      el.textContent = `${state.audioFile.name} · Cargando duración...`;
+      el.className = 'audio-meta-line';
+    }
+  }
+
+  bgAudio.addEventListener('loadedmetadata', () => {
+    state.audioDuration = Number.isFinite(bgAudio.duration) ? bgAudio.duration : 0;
+    updateAudioMetaLine();
+  });
+
+  function stopAudioTest() {
+    if (state.audioTestTimer) {
+      clearInterval(state.audioTestTimer);
+      state.audioTestTimer = null;
+    }
+    if (!state.previewing) {
+      bgAudio.pause();
+      bgAudio.volume = 1;
+    }
+    const b = $('btnTestAudio');
+    if (b) b.textContent = '▶ Probar audio';
+  }
+
   function loadAudioFile(file) {
     if (!file) return;
+    stopAudioTest();
     if (bgAudio.src && bgAudio.src.startsWith('blob:')) URL.revokeObjectURL(bgAudio.src);
     state.audioFile = file;
+    state.audioDuration = 0;
     state.sourceAudioMeta = { name: file.name, size: file.size, type: file.type };
     bgAudio.src = URL.createObjectURL(file);
+    bgAudio.load();
     updateControlStates();
+    updateAudioMetaLine();
     updateCommandPreview();
     saveLocal();
     showToast(`Audio cargado: ${file.name}`, 'ok');
@@ -1637,7 +1955,9 @@
   $('btnSaveJson').addEventListener('click', exportProjectJson);
 
   $('btnClearAudio').addEventListener('click', () => {
+    stopAudioTest();
     state.audioFile = null;
+    state.audioDuration = 0;
     state.sourceAudioMeta = null;
     bgAudio.pause();
     if (bgAudio.src && bgAudio.src.startsWith('blob:')) URL.revokeObjectURL(bgAudio.src);
@@ -1661,10 +1981,14 @@
     state.fadeInDur = 1.0;
     state.fadeOutDur = 1.0;
     state.audioOffset = 0;
+    state.audioFadeIn = 0.5;
+    state.audioFadeOut = 1.0;
     state.noExternalAudioMode = 'keep';
     state.fpsOverride = 'auto';
     state.x264Preset = 'fast';
-    state.title = createDefaultTitle();
+    const defT = createDefaultTitle(0);
+    state.titles = [defT];
+    state.selectedTitleId = defT.id;
     state.freezes = [];
     state.selectedFreezeId = null;
     if (!state.videoFile) state.sourceVideoMeta = null;
@@ -1707,7 +2031,30 @@
   bindSetting('firstSpeed', () => { state.firstSpeed = numOrNull($('firstSpeed').value, 0.25); });
   bindSetting('fadeInDur', () => { state.fadeInDur = clamp(parseFloat($('fadeInDur').value) || 1.0, 0.05, 15); });
   bindSetting('fadeOutDur', () => { state.fadeOutDur = clamp(parseFloat($('fadeOutDur').value) || 1.0, 0.05, 15); });
-  bindSetting('audioOffset', () => { state.audioOffset = Math.max(0, parseFloat($('audioOffset').value) || 0); });
+  bindSetting('audioOffset', () => { state.audioOffset = Math.max(0, parseFloat($('audioOffset').value) || 0); updateAudioMetaLine(); });
+  bindSetting('audioFadeIn', () => { state.audioFadeIn = clamp(parseFloat($('audioFadeIn').value) || 0, 0, 15); });
+  bindSetting('audioFadeOut', () => { state.audioFadeOut = clamp(parseFloat($('audioFadeOut').value) || 0, 0, 15); });
+  $('btnTestAudio').addEventListener('click', () => {
+    if (!state.audioFile) return;
+    if (state.audioTestTimer) { stopAudioTest(); return; }
+    stopPreview();
+    const dur = state.audioDuration || bgAudio.duration || 0;
+    if (dur > 0 && state.audioOffset >= dur) {
+      showToast('El inicio del audio supera la duración de la pista.', 'err');
+      return;
+    }
+    bgAudio.currentTime = clamp(state.audioOffset, 0, Math.max(0, dur - 0.1));
+    bgAudio.volume = state.audioFadeIn > 0.05 ? 0 : 1;
+    bgAudio.play().catch(() => {});
+    $('btnTestAudio').textContent = '⏹ Parar audio';
+    const started = performance.now();
+    state.audioTestTimer = setInterval(() => {
+      const t = (performance.now() - started) / 1000;
+      if (t >= 4.0) { stopAudioTest(); return; }
+      const v = state.audioFadeIn > 0.05 ? clamp(t / state.audioFadeIn, 0, 1) : 1;
+      bgAudio.volume = v;
+    }, 50);
+  });
   bindSetting('noExternalAudioMode', () => { state.noExternalAudioMode = $('noExternalAudioMode').value === 'mute' ? 'mute' : 'keep'; });
   bindSetting('fpsOverride', () => { state.fpsOverride = $('fpsOverride').value || 'auto'; });
   bindSetting('x264Preset', () => { state.x264Preset = $('x264Preset').value || 'fast'; });
@@ -1893,6 +2240,7 @@
           <button type="button" class="step-btn" data-d="-1" title="Retroceder 1 frame esta pose">−1f</button>
           <button type="button" class="step-btn" data-d="1" title="Avanzar 1 frame esta pose">+1f</button>
           <button type="button" class="step-btn" data-d="5" title="Avanzar 5 frames esta pose">+5f</button>
+          <button type="button" class="play-pose-btn" title="Previsualizar montaje desde esta pose" style="height:26px; padding:2px 7px; font-size:11px; background:rgba(59,130,246,.2); border-color:var(--accent); color:#bfdbfe;">▶</button>
           <button type="button" class="snap-btn" title="Mover esta pose al fotograma actual del reproductor">⌖ Aquí</button>
         </div>
         <div class="freeze-params">
@@ -1920,6 +2268,16 @@
         btn.addEventListener('click', () => {
           nudgeFreezeByFrames(fr, parseInt(btn.dataset.d, 10), el);
         });
+      });
+
+      el.querySelector('.play-pose-btn').addEventListener('click', () => {
+        if (!state.videoFile) { showToast('Carga primero el vídeo para previsualizar.', 'err'); return; }
+        state.selectedFreezeId = fr.id;
+        vid.currentTime = fr.time;
+        updateTimelineUI();
+        const plan = buildPlan();
+        const outT = sourceTimeToOutputTime(fr.time, plan);
+        startMontagePreview(outT);
       });
 
       el.querySelector('.snap-btn').addEventListener('click', () => {
@@ -2078,25 +2436,9 @@
   window.addEventListener('resize', fitStageFrame);
 
   // --- TITLE STUDIO: DRAWING ENGINE (1920×1080 TRANSPARENT CANVAS) ---
-  function getTitleWindow(totalOutDur) {
-    const durTotal = Math.max(0.2, Number.isFinite(totalOutDur) ? totalOutDur : 10);
-    const tCfg = state.title;
-    let st = 0;
-    let en = durTotal;
-    if (tCfg.timingMode === 'full') {
-      st = 0; en = durTotal;
-    } else if (tCfg.timingMode === 'outro') {
-      const d = Math.min(durTotal, Math.max(0.4, tCfg.duration));
-      st = Math.max(0, durTotal - d);
-      en = durTotal;
-    } else if (tCfg.timingMode === 'custom') {
-      st = clamp(tCfg.startTime, 0, Math.max(0, durTotal - 0.25));
-      en = clamp(st + Math.max(0.4, tCfg.duration), st + 0.25, durTotal);
-    } else {
-      st = 0;
-      en = Math.min(durTotal, Math.max(0.4, tCfg.duration));
-    }
-    return { st, en, dur: Math.max(0.25, en - st) };
+  function getTitleWindow(totalOutDur, tCfgOverride = null) {
+    const tCfg = tCfgOverride || getSelectedTitle() || createDefaultTitle(0);
+    return getTitleWindowFor(tCfg, totalOutDur);
   }
 
   function hexToRgba(hex, alpha01) {
@@ -2216,23 +2558,52 @@
     }
   }
 
-  function getTitleAnchorCoords(cfg) {
-    let cx = 960;
-    let cy = 540;
-    switch (cfg.anchor) {
-      case 'tl': cx = 384; cy = 190; break;
-      case 'top': cx = 960; cy = 190; break;
-      case 'tr': cx = 1536; cy = 190; break;
-      case 'left': cx = 420; cy = 540; break;
-      case 'right': cx = 1500; cy = 540; break;
-      case 'bl': cx = 384; cy = 875; break;
-      case 'bottom': cx = 960; cy = 875; break;
-      case 'br': cx = 1536; cy = 875; break;
-      default: cx = 960; cy = 540; break;
+  function getBaseAnchorCoords(anchor) {
+    switch (anchor) {
+      case 'tl': return { cx: 384, cy: 190 };
+      case 'top': return { cx: 960, cy: 190 };
+      case 'tr': return { cx: 1536, cy: 190 };
+      case 'left': return { cx: 420, cy: 540 };
+      case 'right': return { cx: 1500, cy: 540 };
+      case 'bl': return { cx: 384, cy: 875 };
+      case 'bottom': return { cx: 960, cy: 875 };
+      case 'br': return { cx: 1536, cy: 875 };
+      default: return { cx: 960, cy: 540 };
     }
-    cx = clamp(cx + (cfg.offsetX || 0), 160, 1760);
-    cy = clamp(cy + (cfg.offsetY || 0), 110, 970);
+  }
+
+  function getTitleAnchorCoords(cfg) {
+    const base = getBaseAnchorCoords(cfg.anchor);
+    const cx = clamp(base.cx + (cfg.offsetX || 0), 90, 1830);
+    const cy = clamp(base.cy + (cfg.offsetY || 0), 70, 1010);
     return { cx, cy };
+  }
+
+  function drawCloudPath(ctx, cx, cy, rx, ry) {
+    const puffs = 12;
+    ctx.beginPath();
+    for (let i = 0; i < puffs; i++) {
+      const ang = (i / puffs) * Math.PI * 2;
+      const px = cx + Math.cos(ang) * rx * 0.78;
+      const py = cy + Math.sin(ang) * ry * 0.72;
+      const pr = Math.min(rx, ry) * (0.42 + (i % 2) * 0.12);
+      ctx.moveTo(px + pr, py);
+      ctx.arc(px, py, pr, 0, Math.PI * 2);
+    }
+    ctx.ellipse(cx, cy, rx * 0.80, ry * 0.72, 0, 0, Math.PI * 2);
+  }
+
+  function drawStar5(ctx, cx, cy, rOuter, rInner) {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const ang = (i * Math.PI) / 5 - Math.PI / 2;
+      const r = i % 2 === 0 ? rOuter : rInner;
+      const px = cx + Math.cos(ang) * r;
+      const py = cy + Math.sin(ang) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
   }
 
   function drawTitleOnCanvas(targetCanvas, cfg, opts = {}) {
@@ -2534,6 +2905,129 @@
         ctx.strokeStyle = 'rgba(255,255,255,0.22)';
         ctx.stroke();
       }
+    } else if (cfg.design === 'breaking') {
+      if (alphaOp > 0.02) {
+        ctx.fillStyle = hexToRgba('#7f1d1d', alphaOp);
+        ctx.fillRect(bx - 16, by + 10, boxW + 32, boxH - 10);
+        ctx.fillStyle = hexToRgba(cfg.bgColor, alphaOp);
+        ctx.fillRect(bx - 16, by + 10, boxW + 32, boxH - 22);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(bx - 16, by + boxH - 12, boxW + 32, 10);
+        // Header badge "URGENTE"
+        ctx.fillStyle = '#111827';
+        roundRectPath(ctx, bx - 10, by - 28, 220, 44, 6);
+        ctx.fill();
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.font = '900 24px system-ui, Arial, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#facc15';
+        ctx.fillText('● URGENTE', bx + 100, by - 5);
+      }
+    } else if (cfg.design === 'wanted') {
+      if (alphaOp > 0.02) {
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.45)';
+        ctx.shadowBlur = 22; ctx.shadowOffsetY = 10;
+        roundRectPath(ctx, bx, by, boxW, boxH, 10);
+        const pg = ctx.createLinearGradient(0, by, 0, by + boxH);
+        pg.addColorStop(0, hexToRgba('#fef3c7', alphaOp));
+        pg.addColorStop(1, hexToRgba(cfg.bgColor, alphaOp));
+        ctx.fillStyle = pg;
+        ctx.fill();
+        ctx.restore();
+        roundRectPath(ctx, bx, by, boxW, boxH, 10);
+        ctx.lineWidth = 10; ctx.strokeStyle = '#451a03'; ctx.stroke();
+        roundRectPath(ctx, bx + 14, by + 14, boxW - 28, boxH - 28, 6);
+        ctx.lineWidth = 3; ctx.strokeStyle = '#78350f'; ctx.stroke();
+        ctx.fillStyle = '#78350f';
+        [[bx + 34, by + 34], [bx + boxW - 34, by + 34], [bx + 34, by + boxH - 34], [bx + boxW - 34, by + boxH - 34]].forEach(([sx, sy]) => {
+          drawStar5(ctx, sx, sy, 14, 6); ctx.fill();
+        });
+      }
+    } else if (cfg.design === 'vapor') {
+      if (alphaOp > 0.02) {
+        roundRectPath(ctx, bx, by, boxW, boxH, 26);
+        const vg = ctx.createLinearGradient(bx, by, bx + boxW, by + boxH);
+        vg.addColorStop(0, hexToRgba('#f472b6', alphaOp));
+        vg.addColorStop(0.5, hexToRgba('#a78bfa', alphaOp));
+        vg.addColorStop(1, hexToRgba('#22d3ee', alphaOp));
+        ctx.fillStyle = vg; ctx.fill();
+        ctx.save(); ctx.clip();
+        ctx.fillStyle = 'rgba(255,255,255,0.16)';
+        for (let sy = by + boxH * 0.55; sy < by + boxH; sy += 18) {
+          ctx.fillRect(bx, sy, boxW, 6);
+        }
+        ctx.restore();
+        roundRectPath(ctx, bx, by, boxW, boxH, 26);
+        ctx.lineWidth = 6; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+      }
+    } else if (cfg.design === 'stamp') {
+      if (alphaOp > 0.02) {
+        roundRectPath(ctx, bx - 10, by - 4, boxW + 20, boxH + 8, 12);
+        ctx.lineWidth = 10; ctx.strokeStyle = hexToRgba(cfg.bgColor, alphaOp); ctx.stroke();
+        roundRectPath(ctx, bx + 4, by + 10, boxW - 8, boxH - 20, 6);
+        ctx.lineWidth = 4; ctx.strokeStyle = hexToRgba(cfg.bgColor, alphaOp * 0.85); ctx.stroke();
+      }
+    } else if (cfg.design === 'gold') {
+      if (alphaOp > 0.02) {
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.58)';
+        ctx.shadowBlur = 24; ctx.shadowOffsetY = 8;
+        roundRectPath(ctx, bx, by, boxW, boxH, 18);
+        ctx.fillStyle = hexToRgba(cfg.bgColor, alphaOp); ctx.fill();
+        ctx.restore();
+        const gg = ctx.createLinearGradient(bx, by, bx + boxW, by + boxH);
+        gg.addColorStop(0, '#fef08a'); gg.addColorStop(0.5, '#d97706'); gg.addColorStop(1, '#fef08a');
+        roundRectPath(ctx, bx, by, boxW, boxH, 18);
+        ctx.lineWidth = 8; ctx.strokeStyle = gg; ctx.stroke();
+        roundRectPath(ctx, bx + 13, by + 13, boxW - 26, boxH - 26, 10);
+        ctx.lineWidth = 2.5; ctx.strokeStyle = '#fde68a'; ctx.stroke();
+        ctx.fillStyle = '#fde68a';
+        drawStar5(ctx, bx + 36, 0, 14, 6); ctx.fill();
+        drawStar5(ctx, bx + boxW - 36, 0, 14, 6); ctx.fill();
+      }
+    } else if (cfg.design === 'cloud') {
+      if (alphaOp > 0.02) {
+        ctx.save();
+        ctx.shadowColor = 'rgba(15,23,42,0.32)';
+        ctx.shadowBlur = 20; ctx.shadowOffsetY = 10;
+        ctx.fillStyle = hexToRgba(cfg.bgColor, alphaOp);
+        drawCloudPath(ctx, 0, 0, boxW * 0.62, boxH * 0.68);
+        ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = hexToRgba(cfg.bgColor, alphaOp);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(-boxW * 0.30, boxH * 0.56, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(-boxW * 0.37, boxH * 0.78, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+    } else if (cfg.design === 'fire') {
+      if (alphaOp > 0.02) {
+        ctx.save();
+        ctx.translate(10, 10);
+        starburstPath(ctx, 0, 0, boxW * 0.60, boxH * 0.72, 18, 0.80);
+        ctx.fillStyle = hexToRgba('#431407', alphaOp * 0.85); ctx.fill();
+        ctx.restore();
+        const fg = ctx.createLinearGradient(0, by - 40, 0, by + boxH + 40);
+        fg.addColorStop(0, hexToRgba('#facc15', alphaOp));
+        fg.addColorStop(0.45, hexToRgba(cfg.bgColor, alphaOp));
+        fg.addColorStop(1, hexToRgba('#b91c1c', alphaOp));
+        starburstPath(ctx, 0, 0, boxW * 0.60, boxH * 0.72, 18, 0.80);
+        ctx.fillStyle = fg; ctx.fill();
+        ctx.lineWidth = 8; ctx.strokeStyle = '#fef08a'; ctx.stroke();
+      }
+    } else if (cfg.design === 'magazine') {
+      if (alphaOp > 0.02) {
+        ctx.fillStyle = hexToRgba(cfg.bgColor, alphaOp);
+        ctx.fillRect(bx - 12, by, boxW + 24, boxH);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(bx - 22, by - 12, boxW + 44, boxH + 24);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(bx - 12, by + boxH - 12, boxW + 24, 12);
+      }
     }
 
     ctx.textAlign = 'center';
@@ -2635,11 +3129,38 @@
       ctx.restore();
     }
 
+    // Optional edit-mode bounding box + handles (NEVER drawn on PNG export or live playback)
+    if (opts.showHandles) {
+      ctx.save();
+      ctx.setLineDash([14, 10]);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#22d3ee';
+      ctx.strokeRect(bx - 12, by - 12, boxW + 24, boxH + 24);
+      ctx.setLineDash([]);
+      const corners = [
+        [bx - 12, by - 12], [bx + boxW + 12, by - 12],
+        [bx - 12, by + boxH + 12], [bx + boxW + 12, by + boxH + 12]
+      ];
+      corners.forEach(([hx, hy]) => {
+        ctx.beginPath(); ctx.arc(hx, hy, 14, 0, Math.PI * 2);
+        ctx.fillStyle = '#f59e0b'; ctx.fill();
+        ctx.lineWidth = 3; ctx.strokeStyle = '#0f1115'; ctx.stroke();
+      });
+      ctx.restore();
+    }
+
     ctx.restore();
 
     const ox = Math.max(0, Math.min(1920 - outW, Math.round((cx - outW / 2) / 2) * 2));
     const oy = Math.max(0, Math.min(1080 - outH, Math.round((cy - outH / 2) / 2) * 2));
-    return { cx, cy, ox, oy, boxW: outW, boxH: outH };
+    return {
+      cx: tx,
+      cy: ty,
+      halfW: boxW / 2 + 28,
+      halfH: boxH / 2 + 28,
+      rotRad: ((cfg.rotation || 0) + (opts.animRotDeg || 0)) * Math.PI / 180,
+      ox, oy, boxW: outW, boxH: outH
+    };
   }
 
   function evalTitleAnim(elapsed, st, en, cfg) {
@@ -2683,32 +3204,56 @@
     return { visible: true, alpha: clamp(alpha, 0, 1), dx, dy, rotDeg };
   }
 
-  function refreshTitlePreview(forceAnimState = null) {
-    const tCfg = state.title;
-    const hasText = Boolean((tCfg.text || '').trim());
-    const active = tCfg.enabled && hasText;
-    $('hudTitleBadge').style.display = active ? 'inline-flex' : 'none';
+  function refreshTitlePreview(forceMultiStates = null) {
+    const activeList = getActiveTitles();
+    const sel = getSelectedTitle();
+    $('titleCountBadge').textContent = state.titles.length;
+    $('hudTitleBadge').style.display = activeList.length ? 'inline-flex' : 'none';
+    if (activeList.length) $('hudTitleBadge').textContent = `T×${activeList.length}`;
 
-    const showStatic = active && (state.activeTab === 'title' || state.pinTitlePreview);
-    if (forceAnimState) {
-      if (!active || !forceAnimState.visible) {
-        titleCanvas.classList.remove('visible');
-        return;
-      }
-      drawTitleOnCanvas(titleCanvas, tCfg, {
-        animAlpha: forceAnimState.alpha,
-        animDx: forceAnimState.dx,
-        animDy: forceAnimState.dy,
-        animRotDeg: forceAnimState.rotDeg
+    const isEditing = !state.previewing && !state.testingTitleAnim && (state.activeTab === 'title' || state.pinTitlePreview);
+    titleCanvas.classList.toggle('interactive', isEditing && state.titles.length > 0);
+
+    const ctx = titleCanvas.getContext('2d');
+    if (titleCanvas.width !== 1920 || titleCanvas.height !== 1080) {
+      titleCanvas.width = 1920;
+      titleCanvas.height = 1080;
+    }
+
+    if (forceMultiStates !== null) {
+      ctx.clearRect(0, 0, 1920, 1080);
+      let anyDrawn = false;
+      forceMultiStates.forEach(({ cfg, aState }) => {
+        if (!aState || !aState.visible) return;
+        drawTitleOnCanvas(titleCanvas, cfg, {
+          skipClear: true,
+          animAlpha: aState.alpha,
+          animDx: aState.dx,
+          animDy: aState.dy,
+          animRotDeg: aState.rotDeg,
+          showHandles: false
+        });
+        anyDrawn = true;
       });
-      titleCanvas.classList.add('visible');
+      titleCanvas.classList.toggle('visible', anyDrawn);
       return;
     }
 
-    if (showStatic && !state.previewing) {
-      drawTitleOnCanvas(titleCanvas, tCfg);
+    if (isEditing && activeList.length > 0) {
+      ctx.clearRect(0, 0, 1920, 1080);
+      const boxes = [];
+      activeList.forEach(cfg => {
+        const isSel = sel && cfg.id === sel.id;
+        const b = drawTitleOnCanvas(titleCanvas, cfg, {
+          skipClear: true,
+          showHandles: isSel && state.activeTab === 'title'
+        });
+        boxes.push({ id: cfg.id, ...b });
+      });
+      state.titleHitBoxes = boxes;
       titleCanvas.classList.add('visible');
-    } else if (!state.previewing) {
+    } else if (!state.previewing && !state.testingTitleAnim) {
+      state.titleHitBoxes = [];
       titleCanvas.classList.remove('visible');
     }
     updateTitleTimingHint();
@@ -2717,13 +3262,15 @@
   function updateTitleTimingHint() {
     const el = $('titleTimingHint');
     if (!el) return;
+    const t = getSelectedTitle();
+    if (!t) { el.textContent = ''; return; }
     const plan = buildPlan();
     const outDur = plan.totalOutDur > 0 ? plan.totalOutDur : (state.duration || 10);
-    const win = getTitleWindow(outDur);
+    const win = getTitleWindowFor(t, outDur);
     el.textContent = `Visible en el vídeo final de ${fmt(win.st)} a ${fmt(win.en)} (${win.dur.toFixed(1)}s).`;
-    $('titleCustomStartWrap').style.opacity = state.title.timingMode === 'custom' ? '1' : '0.45';
-    $('titleStartTime').disabled = state.title.timingMode !== 'custom';
-    $('titleDuration').disabled = state.title.timingMode === 'full';
+    $('titleCustomStartWrap').style.opacity = t.timingMode === 'custom' ? '1' : '0.45';
+    $('titleStartTime').disabled = t.timingMode !== 'custom';
+    $('titleDuration').disabled = t.timingMode === 'full';
   }
 
   function stopTitleAnimTest() {
@@ -2733,6 +3280,47 @@
       state.titleAnimRaf = null;
     }
     $('btnTestTitleAnim').textContent = '▶ Probar';
+  }
+
+  function renderTitleChips() {
+    const row = $('titleListRow');
+    if (!row) return;
+    row.innerHTML = '';
+    state.titles.forEach((t, idx) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      const shortTxt = (t.text || '').trim().split(/\r?\n/)[0].slice(0, 14) || `Título #${idx + 1}`;
+      b.className = 'title-chip' + (t.id === state.selectedTitleId ? ' active' : '') + (!t.enabled ? ' disabled-item' : '');
+      b.innerHTML = `<span>#${idx + 1}</span><span>${escHtml(shortTxt)}</span>`;
+      b.addEventListener('click', () => {
+        stopTitleAnimTest();
+        state.selectedTitleId = t.id;
+        syncTitleInputs();
+        refreshTitlePreview();
+      });
+      row.appendChild(b);
+    });
+    const addB = document.createElement('button');
+    addB.type = 'button';
+    addB.className = 'title-chip';
+    addB.style.borderColor = 'var(--accent)';
+    addB.style.color = '#93c5fd';
+    addB.textContent = '+ Añadir título';
+    addB.addEventListener('click', addNewTitle);
+    row.appendChild(addB);
+  }
+
+  function addNewTitle() {
+    stopTitleAnimTest();
+    const t = createDefaultTitle(state.titles.length);
+    t.enabled = true;
+    state.titles.push(t);
+    state.selectedTitleId = t.id;
+    syncTitleInputs();
+    refreshTitlePreview();
+    updateCommandPreview();
+    saveLocal();
+    showToast(`Título #${state.titles.length} añadido.`, 'ok');
   }
 
   function populateTitleStudioControls() {
@@ -2756,7 +3344,8 @@
       b.title = em ? `Añadir ${em}` : 'Sin emoji';
       b.dataset.emoji = em;
       b.addEventListener('click', () => {
-        state.title.emoji = em;
+        const t = getSelectedTitle(); if (!t) return;
+        t.emoji = em;
         syncTitleInputs();
         refreshTitlePreview();
         updateCommandPreview();
@@ -2772,9 +3361,11 @@
       b.type = 'button';
       b.className = 'design-btn';
       b.dataset.design = d.id;
-      b.innerHTML = `<span class="design-swatch" style="background:${d.swatch}; color:${d.swatchText};">${d.tag}</span><span>${escHtml(d.name)}</span>`;
+      const borderExtra = d.id === 'stamp' ? 'border:2px dashed #ef4444;' : d.id === 'wanted' ? 'border:1px solid #78350f;' : '';
+      b.innerHTML = `<span class="design-swatch" style="background:${d.swatch}; color:${d.swatchText}; ${borderExtra}">${d.tag}</span><span>${escHtml(d.name)}</span>`;
       b.addEventListener('click', () => {
-        state.title = { ...state.title, ...d.preset, design: d.id, enabled: true };
+        const t = getSelectedTitle(); if (!t) return;
+        Object.assign(t, d.preset, { design: d.id, enabled: true });
         syncTitleInputs();
         refreshTitlePreview();
         updateCommandPreview();
@@ -2786,9 +3377,10 @@
 
     document.querySelectorAll('.pos-btn').forEach(b => {
       b.addEventListener('click', () => {
-        state.title.anchor = b.dataset.anchor;
-        state.title.offsetX = 0;
-        state.title.offsetY = 0;
+        const t = getSelectedTitle(); if (!t) return;
+        t.anchor = b.dataset.anchor;
+        t.offsetX = 0;
+        t.offsetY = 0;
         syncTitleInputs();
         refreshTitlePreview();
         updateCommandPreview();
@@ -2798,7 +3390,29 @@
   }
 
   function syncTitleInputs() {
-    const t = state.title;
+    renderTitleChips();
+    const t = getSelectedTitle();
+    const body = $('titleEditorBody');
+    $('titleCountBadge').textContent = state.titles.length;
+    if (!t) {
+      body.classList.add('title-card-disabled');
+      $('titleEnabled').checked = false;
+      $('titleEnabled').disabled = true;
+      $('btnDupTitle').disabled = true;
+      $('btnDelTitle').disabled = true;
+      $('btnTestTitleAnim').disabled = true;
+      $('btnDownloadTitlePng').disabled = true;
+      return;
+    }
+    body.classList.remove('title-card-disabled');
+    $('titleEnabled').disabled = false;
+    $('btnDupTitle').disabled = false;
+    $('btnDelTitle').disabled = false;
+    $('btnTestTitleAnim').disabled = false;
+    $('btnDownloadTitlePng').disabled = false;
+
+    const idx = state.titles.indexOf(t);
+    $('titleSelectedIdx').textContent = `#${idx + 1} de ${state.titles.length}`;
     $('titleEnabled').checked = t.enabled;
     $('titleText').value = t.text;
     $('titleSubtitle').value = t.subtitle;
@@ -2842,7 +3456,8 @@
     const onChange = (id, fn) => {
       const el = $(id);
       const handler = () => {
-        fn();
+        const t = getSelectedTitle(); if (!t) return;
+        fn(t);
         syncTitleInputs();
         refreshTitlePreview();
         updateCommandPreview();
@@ -2851,35 +3466,67 @@
       el.addEventListener('input', handler);
       el.addEventListener('change', handler);
     };
-    onChange('titleEnabled', () => { state.title.enabled = $('titleEnabled').checked; });
-    onChange('titleText', () => {
-      state.title.text = $('titleText').value;
-      if (state.title.text.trim() && !state.title.enabled) state.title.enabled = true;
+    onChange('titleEnabled', t => { t.enabled = $('titleEnabled').checked; });
+    onChange('titleText', t => {
+      t.text = $('titleText').value;
+      if (t.text.trim() && !t.enabled) t.enabled = true;
     });
-    onChange('titleSubtitle', () => { state.title.subtitle = $('titleSubtitle').value; });
-    onChange('titleUppercase', () => { state.title.uppercase = $('titleUppercase').checked; });
-    onChange('titleFont', () => { state.title.font = $('titleFont').value; });
-    onChange('titleShadow', () => { state.title.shadowStyle = $('titleShadow').value; });
-    onChange('titleGradient', () => { state.title.gradient = $('titleGradient').value; });
-    onChange('titleAnim', () => { state.title.anim = $('titleAnim').value; });
-    onChange('titleColor1', () => { state.title.color1 = $('titleColor1').value; });
-    onChange('titleColor2', () => { state.title.color2 = $('titleColor2').value; });
-    onChange('titleStrokeColor', () => { state.title.strokeColor = $('titleStrokeColor').value; });
-    onChange('titleBgColor', () => { state.title.bgColor = $('titleBgColor').value; });
-    onChange('titleSize', () => { state.title.size = parseInt($('titleSize').value, 10) || 100; });
-    onChange('titleStrokeWidth', () => { state.title.strokeWidth = parseInt($('titleStrokeWidth').value, 10) || 0; });
-    onChange('titleRotation', () => { state.title.rotation = parseInt($('titleRotation').value, 10) || 0; });
-    onChange('titleBgOpacity', () => { state.title.bgOpacity = parseInt($('titleBgOpacity').value, 10) || 0; });
-    onChange('titleOffsetX', () => { state.title.offsetX = parseInt($('titleOffsetX').value, 10) || 0; });
-    onChange('titleOffsetY', () => { state.title.offsetY = parseInt($('titleOffsetY').value, 10) || 0; });
-    onChange('titleTimingMode', () => { state.title.timingMode = $('titleTimingMode').value; });
-    onChange('titleStartTime', () => { state.title.startTime = Math.max(0, parseFloat($('titleStartTime').value) || 0); });
-    onChange('titleDuration', () => { state.title.duration = clamp(parseFloat($('titleDuration').value) || 3.5, 0.4, 120); });
-    onChange('titleAnimIn', () => { state.title.animIn = clamp(parseFloat($('titleAnimIn').value) || 0, 0, 4); });
-    onChange('titleAnimOut', () => { state.title.animOut = clamp(parseFloat($('titleAnimOut').value) || 0, 0, 4); });
+    onChange('titleSubtitle', t => { t.subtitle = $('titleSubtitle').value; });
+    onChange('titleUppercase', t => { t.uppercase = $('titleUppercase').checked; });
+    onChange('titleFont', t => { t.font = $('titleFont').value; });
+    onChange('titleShadow', t => { t.shadowStyle = $('titleShadow').value; });
+    onChange('titleGradient', t => { t.gradient = $('titleGradient').value; });
+    onChange('titleAnim', t => { t.anim = $('titleAnim').value; });
+    onChange('titleColor1', t => { t.color1 = $('titleColor1').value; });
+    onChange('titleColor2', t => { t.color2 = $('titleColor2').value; });
+    onChange('titleStrokeColor', t => { t.strokeColor = $('titleStrokeColor').value; });
+    onChange('titleBgColor', t => { t.bgColor = $('titleBgColor').value; });
+    onChange('titleSize', t => { t.size = clamp(parseInt($('titleSize').value, 10) || 100, 32, 240); });
+    onChange('titleStrokeWidth', t => { t.strokeWidth = clamp(parseInt($('titleStrokeWidth').value, 10) || 0, 0, 18); });
+    onChange('titleRotation', t => { t.rotation = clamp(parseInt($('titleRotation').value, 10) || 0, -35, 35); });
+    onChange('titleBgOpacity', t => { t.bgOpacity = clamp(parseInt($('titleBgOpacity').value, 10) || 0, 0, 100); });
+    onChange('titleOffsetX', t => { t.offsetX = clamp(parseInt($('titleOffsetX').value, 10) || 0, -820, 820); });
+    onChange('titleOffsetY', t => { t.offsetY = clamp(parseInt($('titleOffsetY').value, 10) || 0, -460, 460); });
+    onChange('titleTimingMode', t => { t.timingMode = $('titleTimingMode').value; });
+    onChange('titleStartTime', t => { t.startTime = Math.max(0, parseFloat($('titleStartTime').value) || 0); });
+    onChange('titleDuration', t => { t.duration = clamp(parseFloat($('titleDuration').value) || 3.5, 0.4, 120); });
+    onChange('titleAnimIn', t => { t.animIn = clamp(parseFloat($('titleAnimIn').value) || 0, 0, 4); });
+    onChange('titleAnimOut', t => { t.animOut = clamp(parseFloat($('titleAnimOut').value) || 0, 0, 4); });
+
+    $('btnAddTitle').addEventListener('click', addNewTitle);
+
+    $('btnDupTitle').addEventListener('click', () => {
+      const t = getSelectedTitle(); if (!t) return;
+      const copy = { ...t, id: makeTitleId(), enabled: true, offsetY: clamp(t.offsetY + 90, -460, 460) };
+      state.titles.push(copy);
+      state.selectedTitleId = copy.id;
+      syncTitleInputs(); refreshTitlePreview(); updateCommandPreview(); saveLocal();
+      showToast('Título duplicado.', 'ok');
+    });
+
+    $('btnDelTitle').addEventListener('click', () => {
+      const t = getSelectedTitle(); if (!t) return;
+      if (state.titles.length > 1 && !confirm(`¿Eliminar el título «${(t.text || 'Sin texto').slice(0, 20)}»?`)) return;
+      state.titles = state.titles.filter(x => x.id !== t.id);
+      state.selectedTitleId = state.titles[0]?.id || null;
+      syncTitleInputs(); refreshTitlePreview(); updateCommandPreview(); saveLocal();
+      showToast('Título eliminado.');
+    });
+
+    $('btnTitleStartHere').addEventListener('click', () => {
+      const t = getSelectedTitle(); if (!t) return;
+      const plan = buildPlan();
+      const srcT = state.videoFile ? vid.currentTime : state.trimIn;
+      const outT = sourceTimeToOutputTime(srcT, plan);
+      t.timingMode = 'custom';
+      t.startTime = Number(outT.toFixed(2));
+      syncTitleInputs(); refreshTitlePreview(); updateCommandPreview(); saveLocal();
+      showToast(`Inicio fijado en ${fmt(t.startTime)} del montaje`, 'ok');
+    });
 
     $('btnCenterTitleOffset').addEventListener('click', () => {
-      state.title.offsetX = 0; state.title.offsetY = 0;
+      const t = getSelectedTitle(); if (!t) return;
+      t.offsetX = 0; t.offsetY = 0;
       syncTitleInputs(); refreshTitlePreview(); updateCommandPreview(); saveLocal();
     });
 
@@ -2887,21 +3534,22 @@
       state.pinTitlePreview = !state.pinTitlePreview;
       syncTitleInputs();
       refreshTitlePreview();
-      showToast(state.pinTitlePreview ? 'Título visible en todas las pestañas.' : 'Título visible solo en pestaña Título y Previa.');
+      showToast(state.pinTitlePreview ? 'Títulos visibles en todas las pestañas.' : 'Títulos visibles solo en pestaña Títulos y Previa.');
     });
 
     $('btnTestTitleAnim').addEventListener('click', () => {
+      const t = getSelectedTitle();
       if (state.testingTitleAnim) {
         stopTitleAnimTest();
         refreshTitlePreview();
         return;
       }
-      if (!state.title.text.trim()) { showToast('Escribe primero el texto del título.', 'err'); return; }
-      if (!state.title.enabled) { state.title.enabled = true; syncTitleInputs(); }
+      if (!t || !t.text.trim()) { showToast('Escribe primero el texto del título.', 'err'); return; }
+      if (!t.enabled) { t.enabled = true; syncTitleInputs(); }
       stopPreview();
       state.testingTitleAnim = true;
       $('btnTestTitleAnim').textContent = '⏹ Parar';
-      const demoDur = clamp(state.title.duration, 1.4, 4.5);
+      const demoDur = clamp(t.duration, 1.4, 4.5);
       const startWall = performance.now();
       const loop = now => {
         if (!state.testingTitleAnim) return;
@@ -2911,44 +3559,269 @@
           refreshTitlePreview();
           return;
         }
-        const aState = evalTitleAnim(elapsed, 0, demoDur, state.title);
-        refreshTitlePreview(aState);
+        const aState = evalTitleAnim(elapsed, 0, demoDur, t);
+        refreshTitlePreview([{ cfg: t, aState }]);
         state.titleAnimRaf = requestAnimationFrame(loop);
       };
       state.titleAnimRaf = requestAnimationFrame(loop);
     });
 
     $('btnDownloadTitlePng').addEventListener('click', async () => {
-      if (!state.title.text.trim()) { showToast('Escribe primero el texto del título.', 'err'); return; }
+      const t = getSelectedTitle();
+      if (!t || !t.text.trim()) { showToast('Escribe primero el texto del título.', 'err'); return; }
       try {
+        const activeList = getActiveTitles();
+        const aIdx = activeList.findIndex(x => x.id === t.id);
+        const fileName = aIdx >= 0 ? `title_overlay_${aIdx}.png` : `title_overlay.png`;
         const off = document.createElement('canvas');
-        drawTitleOnCanvas(off, state.title, { centeredBox: state.title.anim === 'swing' });
+        drawTitleOnCanvas(off, t, { centeredBox: t.anim === 'swing', showHandles: false });
         const blob = await new Promise(res => off.toBlob(res, 'image/png'));
         if (!blob) throw new Error('No se pudo crear el PNG');
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'title_overlay.png';
+        a.download = fileName;
         document.body.appendChild(a);
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-        showToast('title_overlay.png descargado.', 'ok');
+        showToast(`${fileName} descargado.`, 'ok');
       } catch (_) {
         showToast('Error al generar PNG del título.', 'err');
       }
     });
+
+    // --- DIRECT TOUCH DRAG + 2-FINGER PINCH ZOOM & TWIST ON #titleCanvas ---
+    const gesture = {
+      pointers: new Map(), // pointerId -> { x, y }
+      mode: null, // 'drag' | 'pinch'
+      rafPending: false,
+      startX: 0, startY: 0, startCx: 0, startCy: 0,
+      startDist: 1, startAngle: 0, startMidX: 0, startMidY: 0,
+      startSize: 100, startRot: 0,
+      targetId: null
+    };
+
+    function getScaleFactor() {
+      const rect = titleCanvas.getBoundingClientRect();
+      return {
+        rect,
+        sx: 1920 / Math.max(1, rect.width),
+        sy: 1080 / Math.max(1, rect.height)
+      };
+    }
+
+    function hitTestBox(px, py, box) {
+      const dx = px - box.cx;
+      const dy = py - box.cy;
+      const cos = Math.cos(-box.rotRad);
+      const sin = Math.sin(-box.rotRad);
+      const lx = dx * cos - dy * sin;
+      const ly = dx * sin + dy * cos;
+      return Math.abs(lx) <= box.halfW && Math.abs(ly) <= box.halfH;
+    }
+
+    function showGestureHud(t) {
+      const pill = $('hudGesturePill');
+      if (!t) { pill.classList.remove('show'); return; }
+      const { cx, cy } = getTitleAnchorCoords(t);
+      pill.textContent = `X ${Math.round(cx)} · Y ${Math.round(cy)} · ${t.size}px · ${t.rotation}°`;
+      pill.classList.add('show');
+    }
+    function hideGestureHud() { $('hudGesturePill').classList.remove('show'); }
+
+    function initPinchSnapshot(t) {
+      const pts = Array.from(gesture.pointers.values());
+      if (pts.length < 2 || !t) return;
+      const [p1, p2] = pts;
+      gesture.mode = 'pinch';
+      gesture.targetId = t.id;
+      gesture.startDist = Math.max(12, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+      gesture.startAngle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+      gesture.startMidX = (p1.x + p2.x) / 2;
+      gesture.startMidY = (p1.y + p2.y) / 2;
+      gesture.startSize = t.size;
+      gesture.startRot = t.rotation;
+      // Normalize anchor to center so movement spans the entire 1920x1080 frame seamlessly
+      const { cx, cy } = getTitleAnchorCoords(t);
+      t.anchor = 'center';
+      t.offsetX = Math.round(cx - 960);
+      t.offsetY = Math.round(cy - 540);
+      gesture.startCx = cx;
+      gesture.startCy = cy;
+    }
+
+    function initDragSnapshot(t, clientX, clientY) {
+      if (!t) return;
+      gesture.mode = 'drag';
+      gesture.targetId = t.id;
+      gesture.startX = clientX;
+      gesture.startY = clientY;
+      const { cx, cy } = getTitleAnchorCoords(t);
+      t.anchor = 'center';
+      t.offsetX = Math.round(cx - 960);
+      t.offsetY = Math.round(cy - 540);
+      gesture.startCx = cx;
+      gesture.startCy = cy;
+    }
+
+    function scheduleGestureRender(t) {
+      if (gesture.rafPending) return;
+      gesture.rafPending = true;
+      requestAnimationFrame(() => {
+        gesture.rafPending = false;
+        refreshTitlePreview();
+        showGestureHud(t);
+      });
+    }
+
+    titleCanvas.addEventListener('pointerdown', e => {
+      if (!titleCanvas.classList.contains('interactive')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      try { titleCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+      gesture.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (gesture.pointers.size === 1) {
+        const { rect, sx, sy } = getScaleFactor();
+        const px = (e.clientX - rect.left) * sx;
+        const py = (e.clientY - rect.top) * sy;
+
+        let target = getSelectedTitle();
+        const selBox = target ? state.titleHitBoxes.find(b => b.id === target.id) : null;
+        if (!selBox || !hitTestBox(px, py, selBox)) {
+          // Check other visible titles (topmost first)
+          let picked = null;
+          for (let i = state.titleHitBoxes.length - 1; i >= 0; i--) {
+            if (hitTestBox(px, py, state.titleHitBoxes[i])) {
+              picked = state.titles.find(x => x.id === state.titleHitBoxes[i].id);
+              break;
+            }
+          }
+          if (picked) {
+            state.selectedTitleId = picked.id;
+            target = picked;
+            syncTitleInputs();
+            refreshTitlePreview();
+          } else {
+            // Tapped empty canvas area: keep pointer in map (in case 2nd finger starts pinch!) but don't drag
+            gesture.mode = null;
+            return;
+          }
+        }
+        titleCanvas.classList.add('dragging');
+        initDragSnapshot(target, e.clientX, e.clientY);
+        showGestureHud(target);
+      } else if (gesture.pointers.size === 2) {
+        const target = getSelectedTitle();
+        if (target && target.enabled) {
+          titleCanvas.classList.add('dragging');
+          initPinchSnapshot(target);
+          showGestureHud(target);
+        }
+      }
+    });
+
+    titleCanvas.addEventListener('pointermove', e => {
+      if (!gesture.pointers.has(e.pointerId)) return;
+      gesture.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const t = state.titles.find(x => x.id === gesture.targetId);
+      if (!t) return;
+      const { sx, sy } = getScaleFactor();
+
+      if (gesture.mode === 'pinch' && gesture.pointers.size >= 2) {
+        e.preventDefault();
+        const [p1, p2] = Array.from(gesture.pointers.values());
+        const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        const angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+        const midX = (p1.x + p2.x) / 2;
+        const midY = (p1.y + p2.y) / 2;
+
+        t.size = clamp(Math.round(gesture.startSize * (dist / gesture.startDist)), 32, 240);
+        const ncx = clamp(gesture.startCx + (midX - gesture.startMidX) * sx, 90, 1830);
+        const ncy = clamp(gesture.startCy + (midY - gesture.startMidY) * sy, 70, 1010);
+        t.offsetX = clamp(Math.round(ncx - 960), -820, 820);
+        t.offsetY = clamp(Math.round(ncy - 540), -460, 460);
+
+        let dDeg = ((angle - gesture.startAngle) * 180) / Math.PI;
+        while (dDeg > 180) dDeg -= 360;
+        while (dDeg < -180) dDeg += 360;
+        if (Math.abs(dDeg) > 3) {
+          t.rotation = clamp(Math.round(gesture.startRot + dDeg), -35, 35);
+        }
+        scheduleGestureRender(t);
+      } else if (gesture.mode === 'drag' && gesture.pointers.size === 1) {
+        e.preventDefault();
+        const dx = (e.clientX - gesture.startX) * sx;
+        const dy = (e.clientY - gesture.startY) * sy;
+        const ncx = clamp(gesture.startCx + dx, 90, 1830);
+        const ncy = clamp(gesture.startCy + dy, 70, 1010);
+        t.offsetX = clamp(Math.round(ncx - 960), -820, 820);
+        t.offsetY = clamp(Math.round(ncy - 540), -460, 460);
+        scheduleGestureRender(t);
+      }
+    });
+
+    function onTitlePointerEnd(e) {
+      if (!gesture.pointers.has(e.pointerId)) return;
+      gesture.pointers.delete(e.pointerId);
+      const t = state.titles.find(x => x.id === gesture.targetId) || getSelectedTitle();
+      if (gesture.pointers.size === 1 && t && t.enabled) {
+        const rem = Array.from(gesture.pointers.values())[0];
+        initDragSnapshot(t, rem.x, rem.y);
+      } else if (gesture.pointers.size === 0) {
+        titleCanvas.classList.remove('dragging');
+        if (gesture.mode) {
+          gesture.mode = null;
+          gesture.targetId = null;
+          syncTitleInputs();
+          refreshTitlePreview();
+          updateCommandPreview();
+          saveLocal();
+        }
+        hideGestureHud();
+      }
+    }
+    titleCanvas.addEventListener('pointerup', onTitlePointerEnd);
+    titleCanvas.addEventListener('pointercancel', onTitlePointerEnd);
+
+    let wheelSaveTimer = null;
+    titleCanvas.addEventListener('wheel', e => {
+      if (!titleCanvas.classList.contains('interactive')) return;
+      const t = getSelectedTitle();
+      if (!t || !t.enabled) return;
+      e.preventDefault();
+      if (e.shiftKey) {
+        t.rotation = clamp(t.rotation + (e.deltaY > 0 ? 2 : -2), -35, 35);
+      } else {
+        t.size = clamp(t.size + (e.deltaY > 0 ? -4 : 4), 32, 240);
+      }
+      syncTitleInputs();
+      refreshTitlePreview();
+      showGestureHud(t);
+      clearTimeout(wheelSaveTimer);
+      wheelSaveTimer = setTimeout(() => {
+        hideGestureHud();
+        updateCommandPreview();
+        saveLocal();
+      }, 650);
+    }, { passive: false });
   }
 
-  async function buildTitleOverlayPng() {
-    if (!state.title.enabled || !(state.title.text || '').trim()) return null;
-    const off = document.createElement('canvas');
-    const isSwing = state.title.anim === 'swing';
-    const box = drawTitleOnCanvas(off, state.title, { centeredBox: isSwing });
-    const blob = await new Promise(res => off.toBlob(res, 'image/png'));
-    if (!blob) throw new Error('No se pudo rasterizar el título a PNG.');
-    const buf = await blob.arrayBuffer();
-    return { buffer: buf, box };
+  async function buildAllTitleOverlayPngs() {
+    const active = getActiveTitles();
+    const out = [];
+    for (let k = 0; k < active.length; k++) {
+      const cfg = active[k];
+      const off = document.createElement('canvas');
+      const isSwing = cfg.anim === 'swing';
+      const box = drawTitleOnCanvas(off, cfg, { centeredBox: isSwing, showHandles: false });
+      const blob = await new Promise(res => off.toBlob(res, 'image/png'));
+      if (!blob) throw new Error(`No se pudo rasterizar el título #${k + 1} a PNG.`);
+      const buffer = await blob.arrayBuffer();
+      out.push({ name: `title_overlay_${k}.png`, buffer, box, cfg });
+    }
+    return out;
   }
 
   // --- PLAYBACK & REAL-TIME PREVIEW ---
@@ -2959,57 +3832,112 @@
       vid.muted = false;
       vid.playbackRate = 1;
       vid.play().catch(() => {});
-      $('btnPlayRaw').textContent = '⏸ Orig';
+      $('btnPlayRaw').innerHTML = '<span class="lbl-full">⏸ Orig</span><span class="lbl-short">⏸</span>';
     } else {
       vid.pause();
-      $('btnPlayRaw').textContent = '▶ Orig';
+      $('btnPlayRaw').innerHTML = '<span class="lbl-full">▶ Orig</span><span class="lbl-short">Orig</span>';
     }
   });
+
+  function sourceTimeToOutputTime(srcTime, plan) {
+    if (!plan.segments.length || plan.totalOutDur <= 0) return 0;
+    if (srcTime <= state.trimIn + 0.02) return 0;
+    if (srcTime >= state.trimOut - 0.04) return Math.max(0, plan.totalOutDur - 0.15);
+    // Exact/near freeze match first
+    for (const seg of plan.segments) {
+      if (seg.type === 'freeze' && Math.abs(seg.time - srcTime) <= 0.045) {
+        return seg.outStart;
+      }
+    }
+    for (const seg of plan.segments) {
+      if (seg.type === 'motion' && srcTime >= seg.start && srcTime <= seg.end) {
+        return seg.outStart + (srcTime - seg.start) / seg.speed;
+      }
+    }
+    return 0;
+  }
 
   function stopPreview() {
     state.previewing = false;
     if (state.rafId) { cancelAnimationFrame(state.rafId); state.rafId = null; }
     stopTitleAnimTest();
+    stopAudioTest();
     vid.pause();
+    vid.volume = 1;
     bgAudio.pause();
+    bgAudio.volume = 1;
     fadeOverlay.style.opacity = 0;
-    $('btnPlayPreview').textContent = '▶ Previa';
-    $('btnPlayRaw').textContent = '▶ Orig';
+    $('btnPlayPreview').innerHTML = '<span class="lbl-full">▶ Previa</span><span class="lbl-short">▶Todo</span>';
+    $('btnPlayFromHere').innerHTML = '<span class="lbl-full">▶ Aquí</span><span class="lbl-short">▶Aquí</span>';
+    $('btnPlayRaw').innerHTML = '<span class="lbl-full">▶ Orig</span><span class="lbl-short">Orig</span>';
     $('hudStatus').textContent = 'Listo';
     $('hudStatus').className = 'pill';
     refreshTitlePreview();
   }
 
-  $('btnPlayPreview').addEventListener('click', () => {
+  function startMontagePreview(startOutOffset = 0) {
     if (!state.videoFile) return;
-    if (state.previewing) return stopPreview();
+    stopAudioTest();
+    if (state.previewing) {
+      stopPreview();
+      return;
+    }
     const plan = buildPlan();
     if (!plan.segments.length || plan.totalOutDur <= 0) {
       showToast('Ajusta los recortes IN/OUT para previsualizar.', 'err');
       return;
     }
 
+    let safeStart = clamp(Number.isFinite(startOutOffset) ? startOutOffset : 0, 0, Math.max(0, plan.totalOutDur - 0.02));
+    if (safeStart >= plan.totalOutDur - 0.08) {
+      safeStart = 0;
+      showToast('Al final del vídeo: reproduciendo desde el inicio.');
+    }
+
+    stopTitleAnimTest();
     state.previewing = true;
-    $('btnPlayPreview').textContent = '⏹ Parar';
+    $('btnPlayPreview').innerHTML = '<span class="lbl-full">⏹ Parar</span><span class="lbl-short">⏹</span>';
+    $('btnPlayFromHere').innerHTML = '<span class="lbl-full">⏹ Parar</span><span class="lbl-short">⏹</span>';
+
     const hasExtAudio = Boolean(state.audioFile);
     vid.muted = hasExtAudio || state.noExternalAudioMode === 'mute';
+
+    const aFadeIn = Math.min(state.audioFadeIn || 0, plan.totalOutDur * 0.5);
+    const aFadeOut = Math.min(state.audioFadeOut || 0, plan.totalOutDur * 0.5);
+    const calcAudioVol = el => {
+      let v = 1;
+      if (aFadeIn >= 0.05 && el < aFadeIn) v = Math.min(v, el / aFadeIn);
+      if (aFadeOut >= 0.05 && el > plan.totalOutDur - aFadeOut) v = Math.min(v, (plan.totalOutDur - el) / aFadeOut);
+      return clamp(v, 0, 1);
+    };
+
     if (hasExtAudio) {
-      bgAudio.currentTime = clamp(state.audioOffset, 0, Math.max(0, (bgAudio.duration || 9999) - 0.1));
-      bgAudio.play().catch(() => {});
+      const targetAudioT = state.audioOffset + safeStart;
+      const aDur = state.audioDuration || bgAudio.duration || 0;
+      if (aDur > 0 && targetAudioT >= aDur) {
+        bgAudio.pause();
+      } else {
+        bgAudio.currentTime = Math.max(0, targetAudioT);
+        bgAudio.volume = calcAudioVol(safeStart);
+        bgAudio.play().catch(() => {});
+      }
+    } else if (!vid.muted) {
+      vid.volume = calcAudioVol(safeStart);
     }
 
     const fadeIn = Math.min(state.fadeInDur, plan.totalOutDur * 0.5);
     const fadeOut = Math.min(state.fadeOutDur, plan.totalOutDur * 0.5);
-    const titleWin = getTitleWindow(plan.totalOutDur);
+    const activeTitles = getActiveTitles().map(cfg => ({ cfg, win: getTitleWindowFor(cfg, plan.totalOutDur) }));
     const startWall = performance.now();
 
     function tick(now) {
       if (!state.previewing) return;
-      const elapsed = (now - startWall) / 1000;
+      const elapsed = safeStart + (now - startWall) / 1000;
       if (elapsed >= plan.totalOutDur) {
         stopPreview();
         return;
       }
+
       const seg = plan.segments.find(s => elapsed >= s.outStart && elapsed < s.outEnd);
       if (seg) {
         if (seg.type === 'freeze') {
@@ -3028,13 +3956,31 @@
         $('tlPlayhead').style.left = clamp((vid.currentTime / state.duration) * 100, 0, 100) + '%';
       }
 
-      if (state.title.enabled && (state.title.text || '').trim()) {
-        const aState = evalTitleAnim(elapsed, titleWin.st, titleWin.en, state.title);
-        refreshTitlePreview(aState);
+      // Audio fade volume + end-of-track silence
+      const aVol = calcAudioVol(elapsed);
+      if (hasExtAudio) {
+        const aDur = state.audioDuration || bgAudio.duration || 0;
+        if (aDur > 0 && state.audioOffset + elapsed >= aDur) {
+          if (!bgAudio.paused) bgAudio.pause();
+        } else {
+          bgAudio.volume = aVol;
+        }
+      } else if (!vid.muted) {
+        vid.volume = aVol;
+      }
+
+      // All active title layers
+      if (activeTitles.length > 0) {
+        const multi = activeTitles.map(({ cfg, win }) => ({
+          cfg,
+          aState: evalTitleAnim(elapsed, win.st, win.en, cfg)
+        }));
+        refreshTitlePreview(multi);
       } else {
         titleCanvas.classList.remove('visible');
       }
 
+      // Black video fade in / out
       let op = 0;
       if (fadeIn > 0 && elapsed < fadeIn) op = 1 - (elapsed / fadeIn);
       else if (fadeOut > 0 && elapsed > plan.totalOutDur - fadeOut) op = (elapsed - (plan.totalOutDur - fadeOut)) / fadeOut;
@@ -3043,6 +3989,16 @@
       state.rafId = requestAnimationFrame(tick);
     }
     state.rafId = requestAnimationFrame(tick);
+  }
+
+  $('btnPlayPreview').addEventListener('click', () => startMontagePreview(0));
+
+  $('btnPlayFromHere').addEventListener('click', () => {
+    if (!state.videoFile) return;
+    if (state.previewing) { stopPreview(); return; }
+    const plan = buildPlan();
+    const outT = sourceTimeToOutputTime(vid.currentTime, plan);
+    startMontagePreview(outT);
   });
 
   // --- BACKGROUND KEEP-ALIVE ---
@@ -3084,11 +4040,7 @@
     state.silentCtx = null;
   }
 
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && state.rendering && !state.wakeLock && 'wakeLock' in navigator) {
-      navigator.wakeLock.request('screen').then(wl => { state.wakeLock = wl; }).catch(() => {});
-    }
-  });
+
 
   // --- FFMPEG FILTER GRAPH (SEGMENT-SEEKED, LOW-MEMORY, EXACT CFR) ---
   function buildFFmpegArgs(inVideoName, inAudioName, nullTarget = '/dev/null', options = {}) {
@@ -3141,17 +4093,17 @@
       vCurrent = '[vcat]';
     }
 
-    const hasTitle = Boolean(options.titleImageName && state.title.enabled && (state.title.text || '').trim());
-    if (hasTitle) {
-      const tCfg = state.title;
-      const tWin = getTitleWindow(totalOutDur);
+    const titleEntries = Array.isArray(options.titleEntries) ? options.titleEntries : [];
+    titleEntries.forEach((entry, k) => {
+      const tCfg = entry.cfg;
+      const tWin = getTitleWindowFor(tCfg, totalOutDur);
       const st = Number(tWin.st.toFixed(3));
       const en = Number(tWin.en.toFixed(3));
       const ovDur = Math.max(0.25, en - st);
       const inD = Math.min(ovDur * 0.45, Math.max(0, tCfg.animIn));
       const outD = Math.min(ovDur * 0.45, Math.max(0, tCfg.animOut));
-      const titleIdx = plan.segments.length;
-      vInputs.push('-i', options.titleImageName);
+      const titleIdx = plan.segments.length + k;
+      vInputs.push('-i', entry.name);
 
       const ovChain = [`[${titleIdx}:v]format=rgba,loop=loop=-1:size=1:start=0,fps=${fpsStr},trim=duration=${ovDur.toFixed(3)},setpts=PTS-STARTPTS`];
       if (tCfg.anim === 'swing') {
@@ -3164,10 +4116,10 @@
       if (tCfg.anim !== 'none' && outD >= 0.03) {
         ovChain.push(`fade=t=out:st=${Math.max(0, ovDur - outD).toFixed(3)}:d=${outD.toFixed(3)}:alpha=1`);
       }
-      ovChain.push(`setpts=PTS+${st.toFixed(3)}/TB[tov]`);
+      ovChain.push(`setpts=PTS+${st.toFixed(3)}/TB[tov${k}]`);
       vFilters.push(ovChain.join(','));
 
-      const box = options.titleBox || { ox: 0, oy: 0 };
+      const box = entry.box || { ox: 0, oy: 0 };
       const uExpr = `min(1,max(0,(t-${st.toFixed(3)})/${Math.max(0.05, inD).toFixed(3)}))`;
       let xExpr = '0';
       let yExpr = '0';
@@ -3195,9 +4147,9 @@
         ? `between(t,${st.toFixed(3)},${en.toFixed(3)})*if(lt(t,${(st + 0.65).toFixed(3)}),gt(mod(t-${st.toFixed(3)},0.16),0.045),1)`
         : `between(t,${st.toFixed(3)},${en.toFixed(3)})`;
 
-      vFilters.push(`${vCurrent}[tov]overlay=x=${xExpr}:y=${yExpr}:eval=frame:eof_action=pass:enable='${enableExpr}'[vtitled]`);
-      vCurrent = '[vtitled]';
-    }
+      vFilters.push(`${vCurrent}[tov${k}]overlay=x=${xExpr}:y=${yExpr}:eval=frame:eof_action=pass:enable='${enableExpr}'[vt${k}]`);
+      vCurrent = `[vt${k}]`;
+    });
 
     vFilters.push(
       `${vCurrent}fade=t=in:st=0:d=${fadeIn.toFixed(3)}:color=black,` +
@@ -3207,20 +4159,27 @@
     const vFilterComplexPass1 = vFilters.join(';');
     const pass2Inputs = [...vInputs];
     const pass2Filters = [...vFilters];
-    const nextIdx = plan.segments.length + (hasTitle ? 1 : 0);
+    const nextIdx = plan.segments.length + titleEntries.length;
     let audioMapArgs = [];
+
+    const aFadeIn = Math.min(state.audioFadeIn || 0, totalOutDur * 0.5);
+    const aFadeOut = Math.min(state.audioFadeOut || 0, totalOutDur * 0.5);
+    const aFadeParts = [];
+    if (aFadeIn >= 0.05) aFadeParts.push(`afade=t=in:st=0:d=${aFadeIn.toFixed(3)}`);
+    if (aFadeOut >= 0.05) aFadeParts.push(`afade=t=out:st=${Math.max(0, totalOutDur - aFadeOut).toFixed(3)}:d=${aFadeOut.toFixed(3)}`);
+    const aFadeSuffix = aFadeParts.length ? ',' + aFadeParts.join(',') : '';
 
     if (inAudioName) {
       if (state.audioOffset > 0) pass2Inputs.push('-ss', state.audioOffset.toFixed(3));
       pass2Inputs.push('-i', inAudioName);
-      pass2Filters.push(`[${nextIdx}:a]aresample=48000,apad=whole_dur=${totalOutDur.toFixed(3)},atrim=0:${totalOutDur.toFixed(3)},asetpts=PTS-STARTPTS[aout]`);
+      pass2Filters.push(`[${nextIdx}:a]aresample=48000,apad=whole_dur=${totalOutDur.toFixed(3)},atrim=0:${totalOutDur.toFixed(3)},asetpts=PTS-STARTPTS${aFadeSuffix}[aout]`);
       audioMapArgs = ['-map', '[aout]', '-c:a', 'aac', '-ar', '48000', '-b:a', '192k'];
     } else if (state.noExternalAudioMode === 'mute') {
       pass2Filters.push(`anullsrc=channel_layout=stereo:sample_rate=48000,atrim=0:${totalOutDur.toFixed(3)}[aout]`);
       audioMapArgs = ['-map', '[aout]', '-c:a', 'aac', '-ar', '48000', '-b:a', '192k'];
     } else if (hasSrcAudio) {
       pass2Inputs.push('-ss', state.trimIn.toFixed(3), '-i', inVideoName);
-      pass2Filters.push(`[${nextIdx}:a]aresample=48000,apad=whole_dur=${totalOutDur.toFixed(3)},atrim=0:${totalOutDur.toFixed(3)},asetpts=PTS-STARTPTS[aout]`);
+      pass2Filters.push(`[${nextIdx}:a]aresample=48000,apad=whole_dur=${totalOutDur.toFixed(3)},atrim=0:${totalOutDur.toFixed(3)},asetpts=PTS-STARTPTS${aFadeSuffix}[aout]`);
       audioMapArgs = ['-map', '[aout]', '-c:a', 'aac', '-ar', '48000', '-b:a', '192k'];
     }
 
@@ -3270,16 +4229,27 @@
     const nullTgt = platform === 'win' ? 'NUL' : '/dev/null';
     const vFile = state.sourceVideoMeta?.name || 'input.mp4';
     const aFile = state.audioFile ? state.audioFile.name : (state.sourceAudioMeta?.name || null);
-    const hasTitle = Boolean(state.title.enabled && (state.title.text || '').trim());
-    let titleBox = null;
-    if (hasTitle && state.title.anim === 'swing') {
-      const dummy = document.createElement('canvas');
-      titleBox = drawTitleOnCanvas(dummy, state.title, { centeredBox: true });
+    const activeTitles = getActiveTitles();
+    const titleEntries = activeTitles.map((cfg, k) => {
+      let box = null;
+      if (cfg.anim === 'swing') {
+        const dummy = document.createElement('canvas');
+        box = drawTitleOnCanvas(dummy, cfg, { centeredBox: true, showHandles: false });
+      }
+      return { name: `title_overlay_${k}.png`, cfg, box };
+    });
+    const noteEl = $('cliTitleNote');
+    if (noteEl) {
+      if (titleEntries.length) {
+        noteEl.textContent = 'Coloca en la misma carpeta: ' + titleEntries.map(e => e.name).join(', ') + ' (usa ⬇ PNG en cada título).';
+        noteEl.style.display = 'block';
+      } else {
+        noteEl.style.display = 'none';
+      }
     }
     const { pass1, pass2 } = buildFFmpegArgs(vFile, aFile, nullTgt, {
       hasSourceAudio: state.probedHasAudio,
-      titleImageName: hasTitle ? 'title_overlay.png' : null,
-      titleBox
+      titleEntries
     });
     const quoteArg = a => /[\s;()\[\],:'"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a;
     return `ffmpeg ${pass1.map(quoteArg).join(' ')} && ffmpeg ${pass2.map(quoteArg).join(' ')}`;
@@ -3455,7 +4425,7 @@ self.onmessage = async e => {
       if (total > 0 && received <= total) {
         const pct = Math.min(100, Math.round((received / total) * 100));
         $('expStage').textContent = `Descargando ${label} (${fmtBytes(received)} / ${fmtBytes(total)})...`;
-        setProgressBar(pct);
+        setProgressBar(pct, 'normal', '⬇');
       } else {
         $('expStage').textContent = `Descargando ${label} (${fmtBytes(received)})...`;
       }
@@ -3481,7 +4451,7 @@ self.onmessage = async e => {
     const t = parseFpsTime(message);
     if (t !== null && state.currentTotalOutDur > 0 && state.rendering) {
       const p = clamp(t / state.currentTotalOutDur, 0, 1);
-      setProgressBar(state.currentPass === 1 ? p * 50 : 50 + p * 50);
+      setProgressBar(state.currentPass === 1 ? p * 50 : 50 + p * 50, 'normal', state.currentPass === 1 ? 'P1' : 'P2');
     }
   }
 
@@ -3542,7 +4512,7 @@ self.onmessage = async e => {
       if (msg.type === 'progress') {
         if (state.rendering && !state.probeLogs && Number.isFinite(msg.progress) && msg.progress >= 0 && msg.progress <= 1.2) {
           const p = clamp(msg.progress, 0, 1);
-          setProgressBar(state.currentPass === 1 ? p * 50 : 50 + p * 50);
+          setProgressBar(state.currentPass === 1 ? p * 50 : 50 + p * 50, 'normal', state.currentPass === 1 ? 'P1' : 'P2');
         }
         return;
       }
@@ -3583,6 +4553,127 @@ self.onmessage = async e => {
     }
   }
 
+  // --- EXPORT FOLDER PICKER (FILE SYSTEM ACCESS API + IDB PERSISTENCE) ---
+  function supportsDirPicker() { return typeof window.showDirectoryPicker === 'function'; }
+  function supportsSavePicker() { return typeof window.showSaveFilePicker === 'function'; }
+
+  function updateFolderUI() {
+    const nameEl = $('exportFolderName');
+    const clrBtn = $('btnClearFolder');
+    const pickBtn = $('btnPickFolder');
+    const hint = $('exportFolderHint');
+    if (!nameEl) return;
+
+    if (supportsDirPicker()) {
+      pickBtn.disabled = false;
+      if (state.exportDirHandle) {
+        nameEl.textContent = `📁 ${state.exportDirHandle.name}`;
+        clrBtn.style.display = 'inline-flex';
+      } else {
+        nameEl.textContent = 'Descargas del navegador (sin carpeta fijada)';
+        clrBtn.style.display = 'none';
+      }
+      hint.textContent = 'Al pulsar Renderizar MP4 se guardará automáticamente el archivo en esta carpeta cuando termine la codificación.';
+    } else if (supportsSavePicker()) {
+      pickBtn.disabled = false;
+      nameEl.textContent = 'Se elegirá archivo/carpeta al pulsar Renderizar';
+      clrBtn.style.display = 'none';
+      hint.textContent = 'Este navegador permite elegir ruta de guardado al iniciar la exportación.';
+    } else {
+      pickBtn.disabled = true;
+      nameEl.textContent = 'Descarga automática del navegador';
+      clrBtn.style.display = 'none';
+      hint.textContent = 'Tu navegador (habitual en móvil, Firefox o Safari) no permite elegir carpeta directamente: al acabar se iniciará la descarga automática y quedará el botón verde listo.';
+    }
+  }
+
+  function persistExportDirHandle(handle) {
+    if (!state.db) return;
+    try {
+      const tx = state.db.transaction(IDB_STORE, 'readwrite');
+      if (handle) tx.objectStore(IDB_STORE).put(handle, 'exportDirHandle');
+      else tx.objectStore(IDB_STORE).delete('exportDirHandle');
+    } catch (_) {}
+  }
+
+  async function ensureDirPermission(handle) {
+    if (!handle) return false;
+    try {
+      if ((await handle.queryPermission({ mode: 'readwrite' })) === 'granted') return true;
+      return (await handle.requestPermission({ mode: 'readwrite' })) === 'granted';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function pickFolderInteractive() {
+    if (!supportsDirPicker()) {
+      showToast('Este navegador no soporta selección de carpeta; usará descarga automática.', 'err');
+      return null;
+    }
+    const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
+    state.exportDirHandle = handle;
+    persistExportDirHandle(handle);
+    updateFolderUI();
+    showToast(`Carpeta seleccionada: ${handle.name}`, 'ok');
+    return handle;
+  }
+
+  $('btnPickFolder').addEventListener('click', () => {
+    pickFolderInteractive().catch(err => {
+      if (err?.name !== 'AbortError') showToast('No se pudo abrir el selector de carpeta.', 'err');
+    });
+  });
+
+  $('btnClearFolder').addEventListener('click', () => {
+    state.exportDirHandle = null;
+    persistExportDirHandle(null);
+    updateFolderUI();
+    showToast('Carpeta destino quitada.');
+  });
+
+  $('askFolderOnExport').addEventListener('change', () => {
+    state.askFolderOnExport = $('askFolderOnExport').checked;
+    saveLocal();
+  });
+
+  $('btnEnableNotify').addEventListener('click', () => {
+    if (!('Notification' in window)) {
+      showToast('Las notificaciones no están disponibles en este navegador.', 'err');
+      return;
+    }
+    if (Notification.permission === 'granted') {
+      state.notificationsEnabled = !state.notificationsEnabled;
+      updateNotifyBtnUI();
+      showToast(state.notificationsEnabled ? 'Alertas activadas.' : 'Alertas silenciadas.');
+      return;
+    }
+    if (Notification.permission === 'denied') {
+      showToast('Las notificaciones están bloqueadas en la configuración del navegador.', 'err');
+      return;
+    }
+    Notification.requestPermission().then(res => {
+      state.notificationsEnabled = res === 'granted';
+      updateNotifyBtnUI();
+      showToast(res === 'granted' ? 'Alertas activadas para el progreso de exportación.' : 'Permiso de alertas denegado.');
+    }).catch(() => {});
+  });
+
+  // Reset "✅ Listo" title once user returns to tab after a few seconds
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      if (state.rendering && !state.wakeLock && 'wakeLock' in navigator) {
+        navigator.wakeLock.request('screen').then(wl => { state.wakeLock = wl; }).catch(() => {});
+      }
+      if (state.exportDonePendingReset) {
+        state.exportDonePendingReset = false;
+        setTimeout(() => {
+          if (!state.rendering) updateDocTitle(BASE_DOC_TITLE);
+        }, 4500);
+      }
+    }
+  });
+
   $('btnCancelRender').addEventListener('click', () => {
     state.renderAborted = true;
     terminateWorker();
@@ -3591,6 +4682,7 @@ self.onmessage = async e => {
     $('btnRender').disabled = !state.videoFile;
     $('expStage').textContent = 'Renderizado cancelado.';
     setProgressBar(0);
+    updateDocTitle(BASE_DOC_TITLE);
     disableBackgroundKeepAlive();
     showToast('Exportación cancelada.');
   });
@@ -3607,14 +4699,56 @@ self.onmessage = async e => {
       return;
     }
 
+    const outFilename = `${slugify(state.projectName)}_1080p.mp4`;
+    state.exportSaveHandle = null;
+    let targetDirHandle = null;
+
+    // IMPORTANT: request directory / save handle synchronously inside user click gesture BEFORE WASM work
+    if (state.askFolderOnExport) {
+      if (supportsDirPicker()) {
+        try {
+          if (state.exportDirHandle) {
+            const okPerm = await ensureDirPermission(state.exportDirHandle);
+            targetDirHandle = okPerm ? state.exportDirHandle : await pickFolderInteractive();
+          } else {
+            targetDirHandle = await pickFolderInteractive();
+          }
+        } catch (err) {
+          if (err?.name === 'AbortError') {
+            showToast('Selección de carpeta cancelada (exportación no iniciada).');
+            return;
+          }
+          showToast('No se pudo usar la carpeta; se usará descarga normal.', 'err');
+        }
+      } else if (supportsSavePicker()) {
+        try {
+          state.exportSaveHandle = await window.showSaveFilePicker({
+            suggestedName: outFilename,
+            types: [{ description: 'Vídeo MP4', accept: { 'video/mp4': ['.mp4'] } }]
+          });
+        } catch (err) {
+          if (err?.name === 'AbortError') {
+            showToast('Guardado cancelado.');
+            return;
+          }
+        }
+      }
+    } else if (state.exportDirHandle && supportsDirPicker()) {
+      const okPerm = await ensureDirPermission(state.exportDirHandle);
+      if (okPerm) targetDirHandle = state.exportDirHandle;
+    }
+
     stopPreview();
     state.rendering = true;
     state.renderAborted = false;
+    state.exportDonePendingReset = false;
+    state.lastNotifyAt = 0;
+    state.lastNotifyPct = -1;
     state.probeLogs = null;
     state.logLines = [];
     state.lastErrorLog = '';
     $('expFullLog').textContent = 'Iniciando...';
-    setProgressBar(0);
+    setProgressBar(0, 'normal', 'Prep');
     $('btnRender').disabled = true;
     $('btnCancelRender').style.display = 'inline-flex';
     const dl = $('downloadLink');
@@ -3622,10 +4756,11 @@ self.onmessage = async e => {
     if (dl.href && dl.href.startsWith('blob:')) URL.revokeObjectURL(dl.href);
 
     enableBackgroundKeepAlive().catch(() => {});
+    sendSystemNotification('FreezeFlow · Exportación iniciada', `Preparando ${outFilename}...`, { silent: true, force: true, pct: 0 });
 
     const inVideoName = 'input' + getExt(state.videoFile.name, '.mp4');
     const inAudioName = state.audioFile ? ('audio_in' + getExt(state.audioFile.name, '.mp3')) : null;
-    const tempFiles = [inVideoName, 'title_overlay.png', 'output_1080p.mp4', 'ff2pass-0.log', 'ff2pass-0.log.mbtree'];
+    const tempFiles = [inVideoName, 'output_1080p.mp4', 'ff2pass-0.log', 'ff2pass-0.log.mbtree'];
     if (inAudioName) tempFiles.push(inAudioName);
 
     try {
@@ -3660,15 +4795,14 @@ self.onmessage = async e => {
       }
       state.probedHasAudio = /Stream\s+#\d+:\d+[^\n]*?:\s*Audio:/i.test(probeText);
 
-      let titleImageName = null;
-      let titleBox = null;
-      if (state.title.enabled && (state.title.text || '').trim()) {
-        $('expStage').textContent = 'Renderizando capa del título (1920×1080)...';
-        const tPng = await buildTitleOverlayPng();
-        if (tPng) {
-          titleImageName = 'title_overlay.png';
-          titleBox = tPng.box;
-          await workerCall('writeFile', { name: titleImageName, data: tPng.buffer }, [tPng.buffer]);
+      let titleEntries = [];
+      const activeCount = getActiveTitles().length;
+      if (activeCount > 0) {
+        $('expStage').textContent = `Renderizando ${activeCount} título(s) (1920×1080)...`;
+        titleEntries = await buildAllTitleOverlayPngs();
+        for (const entry of titleEntries) {
+          tempFiles.push(entry.name);
+          await workerCall('writeFile', { name: entry.name, data: entry.buffer }, [entry.buffer]);
         }
       }
 
@@ -3676,8 +4810,7 @@ self.onmessage = async e => {
       const { pass1, pass2, totalOutDur } = buildFFmpegArgs(inVideoName, inAudioName, '/dev/null', {
         fps: effectiveFps,
         hasSourceAudio: state.probedHasAudio,
-        titleImageName,
-        titleBox
+        titleEntries
       });
       state.currentTotalOutDur = totalOutDur;
       updateCommandPreview();
@@ -3715,13 +4848,50 @@ self.onmessage = async e => {
       const url = URL.createObjectURL(blob);
 
       dl.href = url;
-      dl.download = `${slugify(state.projectName)}_1080p.mp4`;
+      dl.download = outFilename;
       dl.textContent = `⬇ Descargar vídeo final (${fmtBytes(blob.size)})`;
       dl.classList.add('show');
 
+      let savedMsg = '';
+      if (targetDirHandle) {
+        try {
+          $('expStage').textContent = `Guardando en carpeta «${targetDirHandle.name}»...`;
+          updateDocTitle('Guardando… · FreezeFlow');
+          const fh = await targetDirHandle.getFileHandle(outFilename, { create: true });
+          const writable = await fh.createWritable();
+          await writable.write(blob);
+          await writable.close();
+          savedMsg = `Guardado en «${targetDirHandle.name}/${outFilename}»`;
+        } catch (saveErr) {
+          savedMsg = `No se pudo escribir en carpeta (${saveErr?.message || 'permiso'}). Usa el botón verde para descargar.`;
+          showToast('Permiso de carpeta caducado; usa el botón Descargar.', 'err');
+        }
+      } else if (state.exportSaveHandle) {
+        try {
+          $('expStage').textContent = 'Guardando en archivo elegido...';
+          updateDocTitle('Guardando… · FreezeFlow');
+          const writable = await state.exportSaveHandle.createWritable();
+          await writable.write(blob);
+          await writable.close();
+          savedMsg = `Guardado en «${state.exportSaveHandle.name || outFilename}»`;
+        } catch (saveErr) {
+          savedMsg = `No se pudo guardar automáticamente. Usa el botón verde para descargar.`;
+        }
+      } else {
+        // Fallback auto-download
+        try { dl.click(); } catch (_) {}
+        savedMsg = 'Descarga iniciada automáticamente.';
+      }
+
       setProgressBar(100, 'done');
-      $('expStage').textContent = '¡Conversión completada!';
-      showToast('Vídeo 1080p listo para descargar.', 'ok');
+      state.exportDonePendingReset = document.visibilityState !== 'visible';
+      $('expStage').textContent = `¡Completado! ${savedMsg}`;
+      sendSystemNotification(
+        '✅ FreezeFlow · ¡Vídeo terminado!',
+        `${outFilename} (${fmtBytes(blob.size)}) · ${savedMsg}`,
+        { silent: false, renotify: true, force: true, pct: 100 }
+      );
+      showToast(savedMsg || 'Vídeo 1080p listo.', 'ok');
     } catch (err) {
       if (!state.renderAborted) {
         terminateWorker();
@@ -3732,6 +4902,7 @@ self.onmessage = async e => {
         $('expFullLog').textContent = state.logLines.join('\n');
         setProgressBar(0, 'error');
         $('logDetails').open = true;
+        sendSystemNotification('❌ FreezeFlow · Error al exportar', msg.slice(0, 120), { silent: false, renotify: true, force: true });
         showToast('Error al renderizar. Revisa el registro.', 'err');
       }
     } finally {
@@ -3844,6 +5015,7 @@ self.onmessage = async e => {
     if (localData) {
       applyProjectData(localData, { keepLiveVideoIfMatches: false });
     } else {
+      ensureInitialTitle();
       syncInputsFromState();
       syncTitleInputs();
       updateFpsLabel();
@@ -3855,9 +5027,24 @@ self.onmessage = async e => {
     }
     updateNetworkUI();
     try { navigator.storage?.persist?.().catch(() => {}); } catch (_) {}
+    updateFolderUI();
+    updateNotifyBtnUI();
     openIDB().then(db => {
       if (!db) return;
       state.db = db;
+      // Restore last chosen export folder handle if supported
+      if (supportsDirPicker()) {
+        try {
+          const txF = db.transaction(IDB_STORE, 'readonly');
+          const reqF = txF.objectStore(IDB_STORE).get('exportDirHandle');
+          reqF.onsuccess = () => {
+            if (reqF.result) {
+              state.exportDirHandle = reqF.result;
+              updateFolderUI();
+            }
+          };
+        } catch (_) {}
+      }
       if (!localData) {
         try {
           const tx = db.transaction(IDB_STORE, 'readonly');

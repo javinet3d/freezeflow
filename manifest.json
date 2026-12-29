@@ -1,7 +1,7 @@
 {
   "name": "FreezeFlow Studio",
   "short_name": "FreezeFlow",
-  "description": "Crea vídeos de poses congeladas con cámara rápida, recorte visual, títulos divertidos superpuestos, fundidos a negro y exportación 1080p VBR 2 pases.",
+  "description": "Crea vídeos de poses congeladas con cámara rápida, múltiples títulos con pinch zoom, fades de audio, vista previa desde el cabezal, guardado en carpeta y exportación 1080p VBR 2 pases.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
