@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#0f1115">
-<meta name="description" content="FreezeFlow Studio: crea vídeos de poses congeladas con cámara rápida, recorte visual, ajuste fotograma a fotograma, fundidos a negro, proyectos JSON y exportación 1080p VBR 2 pases.">
+<meta name="description" content="FreezeFlow Studio: crea vídeos de poses congeladas con cámara rápida, recorte visual, ajuste fotograma a fotograma, títulos superpuestos divertidos, fundidos a negro, proyectos JSON y exportación 1080p VBR 2 pases.">
 <title>FreezeFlow Studio</title>
 <link rel="manifest" href="./manifest.json">
 <link rel="apple-touch-icon" href="./icon-192.png">
@@ -90,9 +90,19 @@
     position: relative; background: #000; display: flex; align-items: center; justify-content: center;
     overflow: hidden; min-height: 0;
   }
-  video { max-width: 100%; max-height: 100%; width: auto; height: auto; display: block; }
+  .stage-frame {
+    position: relative; width: 100%; height: 100%;
+    background: #000; display: flex; align-items: center; justify-content: center;
+    overflow: hidden; flex-shrink: 0;
+  }
+  video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  #titleCanvas {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 2; display: none;
+  }
+  #titleCanvas.visible { display: block; }
   .fade-overlay {
-    position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 2;
+    position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 3;
   }
   .stage-hud {
     position: absolute; top: 8px; left: 8px; right: 8px; z-index: 4;
@@ -259,6 +269,85 @@
     border: 1px dashed var(--border); border-radius: 10px; background: rgba(255,255,255,.015);
   }
 
+  /* Title Studio */
+  .title-toolbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    flex-wrap: wrap; margin-bottom: 8px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 9px; padding: 7px 9px;
+  }
+  .toggle-pill {
+    display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 12px;
+    cursor: pointer; color: var(--text);
+  }
+  .toggle-pill input[type="checkbox"] {
+    width: 16px; height: 16px; accent-color: var(--freeze); cursor: pointer;
+  }
+  .design-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+  }
+  .design-btn {
+    padding: 7px 4px; border-radius: 8px; border: 1.5px solid var(--border);
+    background: #141821; color: var(--text); font-size: 11px; font-weight: 700;
+    display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
+  .design-btn.active {
+    border-color: var(--freeze); background: rgba(245,158,11,.14);
+    box-shadow: 0 0 0 1px rgba(245,158,11,.35);
+  }
+  .design-swatch {
+    width: 100%; height: 16px; border-radius: 4px; display: flex; align-items: center;
+    justify-content: center; font-size: 10px; font-weight: 800; letter-spacing: .04em;
+  }
+  .emoji-row {
+    display: flex; gap: 4px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin;
+  }
+  .emoji-btn {
+    min-width: 30px; height: 28px; padding: 2px 5px; font-size: 14px;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+  }
+  .emoji-btn.active { border-color: var(--freeze); background: rgba(245,158,11,.18); }
+  textarea.title-input {
+    width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 8px; font-size: 13px; font-family: inherit;
+    resize: vertical; min-height: 46px; max-height: 92px;
+  }
+  textarea.title-input:focus { outline: none; border-color: var(--accent); }
+  .color-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 7px;
+  }
+  .color-cell {
+    display: flex; flex-direction: column; gap: 2px; align-items: stretch;
+  }
+  .color-cell span { font-size: 10px; color: var(--muted); text-align: center; }
+  .color-cell input[type="color"] {
+    width: 100%; height: 28px; padding: 1px; background: var(--bg);
+    border: 1px solid var(--border); border-radius: 6px; cursor: pointer;
+  }
+  .slider-row {
+    display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px;
+  }
+  .slider-row label {
+    font-size: 10.5px; color: var(--muted); display: flex; justify-content: space-between;
+  }
+  .slider-row input[type="range"] { width: 100%; accent-color: var(--accent-2); cursor: pointer; }
+  .pos-wrap {
+    display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center;
+  }
+  .pos-grid {
+    display: grid; grid-template-columns: repeat(3, 30px); gap: 4px;
+  }
+  .pos-btn {
+    width: 30px; height: 28px; padding: 0; font-size: 12px;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+  }
+  .pos-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .title-pill { background: rgba(168,85,247,.88); color: #fff; font-weight: 700; }
+  .pill-row { display: flex; gap: 4px; align-items: center; }
+  @media (min-width: 560px) {
+    .design-grid { grid-template-columns: repeat(4, 1fr); }
+  }
+
   /* Export */
   .specs-note {
     font-size: 11.5px; color: #cbd5e1; line-height: 1.45; margin-bottom: 8px;
@@ -379,12 +468,18 @@
   </header>
 
   <!-- VIDEO STAGE -->
-  <div class="stage">
-    <video id="vid" playsinline preload="metadata"></video>
-    <div class="fade-overlay" id="fadeOverlay"></div>
+  <div class="stage" id="stageContainer">
+    <div class="stage-frame" id="stageFrame">
+      <video id="vid" playsinline preload="metadata"></video>
+      <canvas id="titleCanvas" width="1920" height="1080"></canvas>
+      <div class="fade-overlay" id="fadeOverlay"></div>
+    </div>
     <div class="stage-hud">
       <div class="pill" id="hudTime">00:00.000 / 00:00.000</div>
-      <div class="pill" id="hudStatus">Listo</div>
+      <div class="pill-row">
+        <div class="pill title-pill" id="hudTitleBadge" style="display:none;">T</div>
+        <div class="pill" id="hudStatus">Listo</div>
+      </div>
     </div>
     <div class="empty-hint" id="emptyHint">
       <b>Carga una toma de vídeo o abre un proyecto .json</b>
@@ -441,9 +536,10 @@
   <!-- WORKSPACE TABS -->
   <div class="workspace">
     <div class="tabs">
-      <div class="tab active" data-tab="freezes">Congelados (<span id="freezeCount">0</span>)</div>
+      <div class="tab active" data-tab="freezes">Congel. (<span id="freezeCount">0</span>)</div>
+      <div class="tab" data-tab="title">Título</div>
       <div class="tab" data-tab="settings">Ajustes</div>
-      <div class="tab" data-tab="export">Exportar 1080p</div>
+      <div class="tab" data-tab="export">Exportar</div>
     </div>
 
     <!-- TAB 1: FREEZE POINTS -->
@@ -453,6 +549,174 @@
         <input type="number" id="firstSpeed" step="0.25" min="0.25" max="16" placeholder="Global" style="width:82px;">
       </div>
       <div id="freezeList"></div>
+    </div>
+
+    <!-- TAB: TITLE STUDIO -->
+    <div class="tab-pane" id="tab-title">
+      <div class="title-toolbar">
+        <label class="toggle-pill">
+          <input type="checkbox" id="titleEnabled">
+          <span>Activar título superpuesto</span>
+        </label>
+        <div style="display:flex; gap:5px; flex-wrap:wrap;">
+          <button type="button" id="btnToggleTitleEye" class="ghost" style="padding:4px 7px; font-size:11px;" title="Mostrar/ocultar vista previa en otros paneles">👁 Fijo</button>
+          <button type="button" id="btnTestTitleAnim" class="warn" style="padding:4px 8px; font-size:11px;">▶ Probar</button>
+          <button type="button" id="btnDownloadTitlePng" class="cyan" style="padding:4px 8px; font-size:11px;" title="Descargar PNG transparente 1920×1080">⬇ PNG</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Texto y pegatina</div>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          <textarea id="titleText" class="title-input" rows="2" placeholder="Ej: ¡VAYA POSES!&#10;Grupo 2026"></textarea>
+          <div class="grid-2" style="margin-bottom:0;">
+            <input type="text" id="titleSubtitle" placeholder="Subtítulo opcional (ej: Madrid)">
+            <label class="toggle-pill" style="justify-content:center; background:var(--bg); border:1px solid var(--border); border-radius:6px; font-size:11.5px; padding:4px 6px;">
+              <input type="checkbox" id="titleUppercase" checked>
+              <span>MAYÚSCULAS</span>
+            </label>
+          </div>
+          <div class="emoji-row" id="emojiRow"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Diseños divertidos <span id="titleDesignName" style="text-transform:none; color:var(--freeze); font-weight:700;">Cómic ¡BAM!</span></div>
+        <div class="design-grid" id="designGrid"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Tipografía y estilo visual</div>
+        <div class="grid-2" style="margin-bottom:7px;">
+          <div class="mini-in">
+            <span>Tipo de letra</span>
+            <select id="titleFont"></select>
+          </div>
+          <div class="mini-in">
+            <span>Efecto / Sombra</span>
+            <select id="titleShadow">
+              <option value="hard">Cómic sólida 3D</option>
+              <option value="soft">Sombra suave</option>
+              <option value="neon">Resplandor neón</option>
+              <option value="glitch">Glitch RGB</option>
+              <option value="extrude">Extrusión 3D</option>
+              <option value="none">Sin sombra</option>
+            </select>
+          </div>
+          <div class="mini-in">
+            <span>Degradado texto</span>
+            <select id="titleGradient">
+              <option value="none">Color sólido</option>
+              <option value="vertical">Degradado vertical</option>
+              <option value="horizontal">Degradado horizontal</option>
+              <option value="rainbow">Arcoíris fiesta</option>
+            </select>
+          </div>
+          <div class="mini-in">
+            <span>Animación entrada/salida</span>
+            <select id="titleAnim">
+              <option value="bounce">Rebote elástico</option>
+              <option value="fade">Fundido suave</option>
+              <option value="slideUp">Subir desde abajo</option>
+              <option value="slideDown">Bajar desde arriba</option>
+              <option value="slideLeft">Entrar izquierda</option>
+              <option value="slideRight">Entrar derecha</option>
+              <option value="float">Flotar suave</option>
+              <option value="shake">Vibrar / Fiesta</option>
+              <option value="swing">Balanceo / Columpio</option>
+              <option value="flash">Destello neón</option>
+              <option value="none">Fijo (corte limpio)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="color-grid">
+          <div class="color-cell"><span>Color 1</span><input type="color" id="titleColor1" value="#dc2626"></div>
+          <div class="color-cell"><span>Color 2</span><input type="color" id="titleColor2" value="#fef08a"></div>
+          <div class="color-cell"><span>Trazo</span><input type="color" id="titleStrokeColor" value="#111827"></div>
+          <div class="color-cell"><span>Fondo</span><input type="color" id="titleBgColor" value="#facc15"></div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:0;">
+          <div class="slider-row">
+            <label>Tamaño <b id="lblTitleSize">118px</b></label>
+            <input type="range" id="titleSize" min="42" max="180" value="118">
+          </div>
+          <div class="slider-row">
+            <label>Grosor borde <b id="lblTitleStroke">10px</b></label>
+            <input type="range" id="titleStrokeWidth" min="0" max="18" value="10">
+          </div>
+          <div class="slider-row">
+            <label>Inclinación <b id="lblTitleRot">-5°</b></label>
+            <input type="range" id="titleRotation" min="-18" max="18" value="-5">
+          </div>
+          <div class="slider-row">
+            <label>Opacidad fondo <b id="lblTitleBgOp">98%</b></label>
+            <input type="range" id="titleBgOpacity" min="0" max="100" value="98">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Posición y momento en pantalla</div>
+        <div class="pos-wrap" style="margin-bottom:8px;">
+          <div class="pos-grid" id="posGrid">
+            <button type="button" class="pos-btn" data-anchor="tl">↖</button>
+            <button type="button" class="pos-btn" data-anchor="top">⬆</button>
+            <button type="button" class="pos-btn" data-anchor="tr">↗</button>
+            <button type="button" class="pos-btn" data-anchor="left">⬅</button>
+            <button type="button" class="pos-btn" data-anchor="center">•</button>
+            <button type="button" class="pos-btn" data-anchor="right">➡</button>
+            <button type="button" class="pos-btn" data-anchor="bl">↙</button>
+            <button type="button" class="pos-btn" data-anchor="bottom">⬇</button>
+            <button type="button" class="pos-btn" data-anchor="br">↘</button>
+          </div>
+          <div>
+            <div class="slider-row">
+              <label>Ajuste X <b id="lblTitleOffX">0px</b></label>
+              <input type="range" id="titleOffsetX" min="-500" max="500" value="0">
+            </div>
+            <div class="slider-row" style="margin-bottom:2px;">
+              <label>Ajuste Y <b id="lblTitleOffY">0px</b></label>
+              <input type="range" id="titleOffsetY" min="-350" max="350" value="0">
+            </div>
+            <button type="button" class="ghost" id="btnCenterTitleOffset" style="padding:2px 7px; font-size:10.5px;">Centrar ajuste</button>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:6px;">
+          <div class="mini-in">
+            <span>Cuándo aparece</span>
+            <select id="titleTimingMode">
+              <option value="intro">Al inicio (Intro)</option>
+              <option value="outro">Al final (Outro)</option>
+              <option value="full">En todo el vídeo</option>
+              <option value="custom">Personalizado</option>
+            </select>
+          </div>
+          <div class="mini-in">
+            <span>Duración (s)</span>
+            <input type="number" id="titleDuration" step="0.1" min="0.4" max="60" value="3.5">
+          </div>
+        </div>
+        <div class="grid-2" style="margin-bottom:0;">
+          <div class="mini-in" id="titleCustomStartWrap">
+            <span>Inicio (s)</span>
+            <input type="number" id="titleStartTime" step="0.1" min="0" value="0">
+          </div>
+          <div class="grid-2" style="margin-bottom:0; gap:4px;">
+            <div class="mini-in">
+              <span>Entrada (s)</span>
+              <input type="number" id="titleAnimIn" step="0.05" min="0" max="4" value="0.65">
+            </div>
+            <div class="mini-in">
+              <span>Salida (s)</span>
+              <input type="number" id="titleAnimOut" step="0.05" min="0" max="4" value="0.45">
+            </div>
+          </div>
+        </div>
+        <div id="titleTimingHint" style="margin-top:6px; font-size:10.5px; color:var(--muted);"></div>
+      </div>
     </div>
 
     <!-- TAB 2: SETTINGS & JSON PROJECT -->
@@ -619,16 +883,20 @@
         <li>En <b>Ajustes</b> puedes fijar manualmente el FPS si tu cámara graba a 25/30/50/60 fps para que el avance frame a frame sea exacto desde el primer segundo.</li>
         <li>Ve a <b>Exportar 1080p</b> para renderizar MP4 con H.264 VBR 2 pases o copiar el comando nativo para PC/Termux.</li>
       </ol>
-      <h4>Novedades v1.2.0</h4>
+      <h4>Título superpuesto (nuevo en v1.3.0)</h4>
       <ul>
-        <li><b>Motor FFmpeg Worker directo:</b> corrige el error <code>failed to import ffmpeg-core.js</code> cargando <code>@ffmpeg/core@0.12.6</code> en un Web Worker clásico propio (sin conflicto con module workers) y reduce el consumo de memoria procesando cada tramo por separado.</li>
-        <li><b>Botones frame a frame:</b> controles <code>−5f / −1f / +1f / +5f</code> en la barra de línea de tiempo y dentro de cada tarjeta de pose congelada, con contador en milisegundos y número de fotograma.</li>
+        <li>En la pestaña <b>Título</b> puedes añadir un título y subtítulo con <b>12 diseños divertidos</b> (Cómic ¡BAM!, Neón, Retro 80s, Polaroid, Bocadillo Pop, Cine, Arcade, Pegatina, Fiesta/Confeti, VHS Glitch, Pizarra y Minimal), <b>10 fuentes del sistema</b> (sin internet), degradados, bordes, extrusión 3D, emoji, inclinación, rejilla de posición 3×3 y <b>11 animaciones</b>.</li>
+        <li>El título se exporta como capa PNG transparente de 1920×1080 directamente en el MP4 final (en ambos pases VBR) sin depender de fuentes externas en FFmpeg. También tienes el botón <b>⬇ PNG</b> si usas el comando nativo en PC o Termux.</li>
+      </ul>
+      <h4>Novedades previas (v1.2.0)</h4>
+      <ul>
+        <li>Motor FFmpeg en Web Worker clásico propio y botones frame a frame (<code>−5f / −1f / +1f / +5f</code> + <code>⌖ Aquí</code>).</li>
       </ul>
       <h4>Instalar como app (Chrome / Android)</h4>
       <p>Si no aparece el botón <b>Instalar</b>, abre el menú <b>⋮</b> de Chrome y elige <b>Instalar aplicación</b> o <b>Añadir a pantalla de inicio</b>. La app y tus proyectos JSON funcionan sin conexión.</p>
     </div>
     <div class="modal-foot">
-      <div>Versión de la PWA: <b id="verText">1.2.0</b> · Última versión: <b id="dateText">29/12/2026</b></div>
+      <div>Versión de la PWA: <b id="verText">1.3.0</b> · Última versión: <b id="dateText">29/12/2026</b></div>
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
         <span>Service Worker activo: <b id="swCacheText">comprobando...</b> <span class="sw-warn" id="swMismatchWarn">(⚠ no coincide con APP_VERSION)</span></span>
         <button id="btnCheckUpdate" style="padding:3px 8px; font-size:11px;">Buscar actualización</button>
@@ -646,15 +914,129 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.2.0';
+  const APP_VERSION = '1.3.0';
   const APP_DATE = '29/12/2026';
   const EXPECTED_CACHE = 'freezeflow-v' + APP_VERSION;
   const LS_KEY = 'freezeflow_project_v1';
   const IDB_NAME = 'freezeflow-db';
   const IDB_STORE = 'kv';
-  const SCHEMA_VERSION = 2;
+  const SCHEMA_VERSION = 3;
 
   const $ = id => document.getElementById(id);
+
+  const TITLE_FONTS = [
+    { id: 'impact', label: 'Impact / Cartel', stack: 'Impact, "Arial Black", "Roboto Black", "Helvetica Neue", sans-serif' },
+    { id: 'comic', label: 'Cómic / Divertida', stack: '"Comic Sans MS", "Chalkboard SE", "Marker Felt", cursive, sans-serif' },
+    { id: 'rounded', label: 'Redondeada / Pop', stack: '"Arial Rounded MT Bold", "Trebuchet MS", ui-rounded, "Segoe UI", system-ui, sans-serif' },
+    { id: 'hand', label: 'Manuscrita / Script', stack: '"Segoe Script", "Brush Script MT", "Snell Roundhand", "Bradley Hand", cursive' },
+    { id: 'serif', label: 'Elegante / Serif', stack: 'Georgia, "Palatino Linotype", "Book Antiqua", Palatino, serif' },
+    { id: 'cine', label: 'Cine Clásico', stack: '"Bodoni MT", "Didot", Garamond, Georgia, "Times New Roman", serif' },
+    { id: 'mono', label: 'Arcade / Mono', stack: '"Courier New", "Lucida Console", ui-monospace, Menlo, Consolas, monospace' },
+    { id: 'bold', label: 'Moderna Gruesa', stack: '"Arial Black", "Segoe UI Black", "Helvetica Neue", system-ui, sans-serif' },
+    { id: 'condensed', label: 'Compacta / Póster', stack: '"Trebuchet MS", "Arial Narrow", system-ui, sans-serif' },
+    { id: 'system', label: 'Sistema Limpia', stack: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' }
+  ];
+
+  const TITLE_EMOJIS = ['', '💥', '🎉', '😂', '🔥', '📸', '⭐', '❤️', '🎶', '🌴', '🎂', '🥂', '🚀', '✨', '🤯', '😎', '👑', '⚡', '🎬'];
+
+  const TITLE_DESIGNS = [
+    { id: 'comic', name: 'Cómic ¡BAM!', swatch: 'linear-gradient(135deg,#facc15,#f97316)', swatchText: '#111', tag: 'BAM!',
+      preset: { font: 'impact', color1: '#dc2626', color2: '#fef08a', strokeColor: '#111827', bgColor: '#facc15', gradient: 'vertical', strokeWidth: 10, shadowStyle: 'hard', bgOpacity: 98, rotation: -5, size: 118, uppercase: true, anim: 'bounce', emoji: '💥' } },
+    { id: 'neon', name: 'Neón Nocturno', swatch: 'linear-gradient(135deg,#0f172a,#4c1d95)', swatchText: '#67e8f9', tag: 'NEON',
+      preset: { font: 'bold', color1: '#67e8f9', color2: '#f472b6', strokeColor: '#06b6d4', bgColor: '#0b1020', gradient: 'horizontal', strokeWidth: 3, shadowStyle: 'neon', bgOpacity: 78, rotation: 0, size: 108, uppercase: true, anim: 'flash', emoji: '⚡' } },
+    { id: 'retro', name: 'Retro 80s', swatch: 'linear-gradient(180deg,#ff0080,#ff8c00,#ffd700)', swatchText: '#fff', tag: '80s',
+      preset: { font: 'impact', color1: '#fef08a', color2: '#ec4899', strokeColor: '#312e81', bgColor: '#1e1b4b', gradient: 'vertical', strokeWidth: 9, shadowStyle: 'extrude', bgOpacity: 85, rotation: -3, size: 114, uppercase: true, anim: 'slideUp', emoji: '🌴' } },
+    { id: 'polaroid', name: 'Polaroid / Cinta', swatch: '#fefce8', swatchText: '#1e293b', tag: 'SNAP',
+      preset: { font: 'hand', color1: '#1e293b', color2: '#0f172a', strokeColor: '#ffffff', bgColor: '#fefce8', gradient: 'none', strokeWidth: 0, shadowStyle: 'soft', bgOpacity: 96, rotation: -3, size: 88, uppercase: false, anim: 'swing', emoji: '📸' } },
+    { id: 'bubble', name: 'Bocadillo Pop', swatch: '#ffffff', swatchText: '#2563eb', tag: 'POP!',
+      preset: { font: 'comic', color1: '#2563eb', color2: '#db2777', strokeColor: '#111827', bgColor: '#ffffff', gradient: 'horizontal', strokeWidth: 6, shadowStyle: 'hard', bgOpacity: 98, rotation: 2, size: 96, uppercase: false, anim: 'bounce', emoji: '😂' } },
+    { id: 'cinema', name: 'Cartel Cine', swatch: 'linear-gradient(90deg,#000,#1f2937,#000)', swatchText: '#fbbf24', tag: 'CINE',
+      preset: { font: 'cine', color1: '#fef3c7', color2: '#f59e0b', strokeColor: '#000000', bgColor: '#000000', gradient: 'vertical', strokeWidth: 0, shadowStyle: 'soft', bgOpacity: 74, rotation: 0, size: 92, uppercase: true, anim: 'fade', emoji: '' } },
+    { id: 'arcade', name: 'Arcade / Pixel', swatch: 'linear-gradient(135deg,#090d16,#064e3b)', swatchText: '#4ade80', tag: '1UP',
+      preset: { font: 'mono', color1: '#4ade80', color2: '#22d3ee', strokeColor: '#052e16', bgColor: '#090d16', gradient: 'horizontal', strokeWidth: 5, shadowStyle: 'hard', bgOpacity: 92, rotation: 0, size: 92, uppercase: true, anim: 'shake', emoji: '🚀' } },
+    { id: 'sticker', name: 'Pegatina', swatch: 'linear-gradient(135deg,#f43f5e,#a855f7)', swatchText: '#fff', tag: 'STICK',
+      preset: { font: 'rounded', color1: '#f43f5e', color2: '#facc15', strokeColor: '#ffffff', bgColor: '#000000', gradient: 'vertical', strokeWidth: 16, shadowStyle: 'soft', bgOpacity: 0, rotation: -6, size: 116, uppercase: false, anim: 'bounce', emoji: '⭐' } },
+    { id: 'party', name: 'Fiesta / Confeti', swatch: 'linear-gradient(135deg,#ec4899,#f59e0b,#3b82f6)', swatchText: '#fff', tag: 'PARTY',
+      preset: { font: 'comic', color1: '#ffffff', color2: '#fef08a', strokeColor: '#7c2d12', bgColor: '#ec4899', gradient: 'rainbow', strokeWidth: 7, shadowStyle: 'hard', bgOpacity: 92, rotation: 2, size: 104, uppercase: true, anim: 'shake', emoji: '🎉' } },
+    { id: 'vhs', name: 'VHS / Glitch', swatch: 'linear-gradient(90deg,#111,#3f3f46,#111)', swatchText: '#22d3ee', tag: 'REC●',
+      preset: { font: 'mono', color1: '#ffffff', color2: '#22d3ee', strokeColor: '#000000', bgColor: '#09090b', gradient: 'none', strokeWidth: 3, shadowStyle: 'glitch', bgOpacity: 62, rotation: 0, size: 96, uppercase: true, anim: 'flash', emoji: '🎬' } },
+    { id: 'chalk', name: 'Pizarra', swatch: '#1f3a2e', swatchText: '#fef9c3', tag: 'TIZA',
+      preset: { font: 'hand', color1: '#fef9c3', color2: '#ffffff', strokeColor: '#1f3a2e', bgColor: '#1f3a2e', gradient: 'none', strokeWidth: 0, shadowStyle: 'soft', bgOpacity: 95, rotation: -1, size: 92, uppercase: false, anim: 'float', emoji: '✨' } },
+    { id: 'clean', name: 'Minimal', swatch: 'rgba(15,23,42,.85)', swatchText: '#f8fafc', tag: 'CLEAN',
+      preset: { font: 'system', color1: '#f8fafc', color2: '#cbd5e1', strokeColor: '#0f172a', bgColor: '#0f172a', gradient: 'none', strokeWidth: 0, shadowStyle: 'soft', bgOpacity: 58, rotation: 0, size: 88, uppercase: false, anim: 'fade', emoji: '' } }
+  ];
+
+  function createDefaultTitle() {
+    return {
+      enabled: false,
+      text: '¡VAYA POSES!',
+      subtitle: '',
+      emoji: '🎉',
+      design: 'comic',
+      font: 'impact',
+      color1: '#dc2626',
+      color2: '#fef08a',
+      strokeColor: '#111827',
+      bgColor: '#facc15',
+      gradient: 'vertical',
+      strokeWidth: 10,
+      shadowStyle: 'hard',
+      size: 118,
+      bgOpacity: 98,
+      rotation: -5,
+      uppercase: true,
+      anchor: 'top',
+      offsetX: 0,
+      offsetY: 0,
+      timingMode: 'intro',
+      startTime: 0,
+      duration: 3.5,
+      anim: 'bounce',
+      animIn: 0.65,
+      animOut: 0.45
+    };
+  }
+
+  function sanitizeTitle(raw) {
+    const d = createDefaultTitle();
+    if (!raw || typeof raw !== 'object') return d;
+    const validDesigns = TITLE_DESIGNS.map(x => x.id);
+    const validFonts = TITLE_FONTS.map(x => x.id);
+    const validGrads = ['none', 'vertical', 'horizontal', 'rainbow'];
+    const validShadows = ['soft', 'hard', 'neon', 'glitch', 'extrude', 'none'];
+    const validAnchors = ['tl','top','tr','left','center','right','bl','bottom','br'];
+    const validTiming = ['intro', 'outro', 'full', 'custom'];
+    const validAnims = ['none','fade','slideUp','slideDown','slideLeft','slideRight','bounce','float','shake','swing','flash'];
+    const hexOr = (v, fb) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) ? v : fb;
+    return {
+      enabled: Boolean(raw.enabled),
+      text: typeof raw.text === 'string' ? raw.text.slice(0, 140) : d.text,
+      subtitle: typeof raw.subtitle === 'string' ? raw.subtitle.slice(0, 100) : '',
+      emoji: typeof raw.emoji === 'string' ? raw.emoji.slice(0, 8) : '',
+      design: validDesigns.includes(raw.design) ? raw.design : d.design,
+      font: validFonts.includes(raw.font) ? raw.font : d.font,
+      color1: hexOr(raw.color1, d.color1),
+      color2: hexOr(raw.color2, d.color2),
+      strokeColor: hexOr(raw.strokeColor, d.strokeColor),
+      bgColor: hexOr(raw.bgColor, d.bgColor),
+      gradient: validGrads.includes(raw.gradient) ? raw.gradient : d.gradient,
+      strokeWidth: clamp(Number.isFinite(Number(raw.strokeWidth)) ? Number(raw.strokeWidth) : d.strokeWidth, 0, 18),
+      shadowStyle: validShadows.includes(raw.shadowStyle) ? raw.shadowStyle : d.shadowStyle,
+      size: clamp(Number.isFinite(Number(raw.size)) ? Number(raw.size) : d.size, 42, 180),
+      bgOpacity: clamp(Number.isFinite(Number(raw.bgOpacity)) ? Number(raw.bgOpacity) : d.bgOpacity, 0, 100),
+      rotation: clamp(Number.isFinite(Number(raw.rotation)) ? Number(raw.rotation) : d.rotation, -18, 18),
+      uppercase: typeof raw.uppercase === 'boolean' ? raw.uppercase : d.uppercase,
+      anchor: validAnchors.includes(raw.anchor) ? raw.anchor : d.anchor,
+      offsetX: clamp(Number.isFinite(Number(raw.offsetX)) ? Number(raw.offsetX) : 0, -500, 500),
+      offsetY: clamp(Number.isFinite(Number(raw.offsetY)) ? Number(raw.offsetY) : 0, -350, 350),
+      timingMode: validTiming.includes(raw.timingMode) ? raw.timingMode : d.timingMode,
+      startTime: Math.max(0, Number.isFinite(Number(raw.startTime)) ? Number(raw.startTime) : 0),
+      duration: clamp(Number.isFinite(Number(raw.duration)) ? Number(raw.duration) : d.duration, 0.4, 120),
+      anim: validAnims.includes(raw.anim) ? raw.anim : d.anim,
+      animIn: clamp(Number.isFinite(Number(raw.animIn)) ? Number(raw.animIn) : d.animIn, 0, 4),
+      animOut: clamp(Number.isFinite(Number(raw.animOut)) ? Number(raw.animOut) : d.animOut, 0, 4)
+    };
+  }
 
   // --- STATE ---
   const state = {
@@ -675,6 +1057,11 @@
     noExternalAudioMode: 'keep',
     fpsOverride: 'auto',
     x264Preset: 'fast',
+    title: createDefaultTitle(),
+    pinTitlePreview: false,
+    activeTab: 'freezes',
+    testingTitleAnim: false,
+    titleAnimRaf: null,
     freezes: [], // { id, time, dur: null|number, speedAfter: null|number, label: string }
     selectedFreezeId: null,
     detectedFps: 30,
@@ -701,6 +1088,9 @@
   };
 
   const vid = $('vid');
+  const titleCanvas = $('titleCanvas');
+  const stageContainer = $('stageContainer');
+  const stageFrame = $('stageFrame');
   const bgAudio = $('bgAudio');
   const keepAliveAudio = $('keepAliveAudio');
   const fadeOverlay = $('fadeOverlay');
@@ -837,6 +1227,7 @@
         fpsOverride: state.fpsOverride,
         x264Preset: state.x264Preset
       },
+      title: { ...state.title },
       freezes: state.freezes.map(f => ({
         id: String(f.id),
         time: Number(f.time.toFixed(3)),
@@ -872,6 +1263,7 @@
     state.noExternalAudioMode = s.noExternalAudioMode === 'mute' ? 'mute' : 'keep';
     state.fpsOverride = typeof s.fpsOverride === 'string' && ['auto','23.976','24','25','29.97','30','50','59.94','60'].includes(s.fpsOverride) ? s.fpsOverride : 'auto';
     state.x264Preset = typeof s.x264Preset === 'string' && ['veryfast','faster','fast','medium','slow'].includes(s.x264Preset) ? s.x264Preset : 'fast';
+    state.title = sanitizeTitle(data.title);
 
     state.sourceVideoMeta = data.sourceVideoMeta && typeof data.sourceVideoMeta === 'object' ? {
       name: String(data.sourceVideoMeta.name || ''),
@@ -921,6 +1313,8 @@
     }
 
     syncInputsFromState();
+    syncTitleInputs();
+    refreshTitlePreview();
     updateFpsLabel();
     updateControlStates();
     renderFreezeList();
@@ -1174,6 +1568,8 @@
 
     detectFpsOnce();
     syncInputsFromState();
+    syncTitleInputs();
+    refreshTitlePreview();
     updateFpsLabel();
     updateControlStates();
     renderFreezeList();
@@ -1268,10 +1664,13 @@
     state.noExternalAudioMode = 'keep';
     state.fpsOverride = 'auto';
     state.x264Preset = 'fast';
+    state.title = createDefaultTitle();
     state.freezes = [];
     state.selectedFreezeId = null;
     if (!state.videoFile) state.sourceVideoMeta = null;
     syncInputsFromState();
+    syncTitleInputs();
+    refreshTitlePreview();
     updateFpsLabel();
     updateControlStates();
     renderFreezeList();
@@ -1284,13 +1683,16 @@
   // --- TABS ---
   document.querySelectorAll('.tab').forEach(tab => {
     tab.addEventListener('click', () => {
+      stopTitleAnimTest();
       document.querySelectorAll('.tab, .tab-pane').forEach(el => el.classList.remove('active'));
       tab.classList.add('active');
+      state.activeTab = tab.dataset.tab;
       $('tab-' + tab.dataset.tab).classList.add('active');
       if (tab.dataset.tab === 'export') {
         updateEnvWarning();
         updateCommandPreview();
       }
+      refreshTitlePreview();
     });
   });
 
@@ -1652,6 +2054,901 @@
     const fps = getEffectiveFps();
     const fpsTag = Number.isInteger(fps) ? fps : fps.toFixed(2);
     $('tlSummary').textContent = `IN ${fmt(state.trimIn)} · OUT ${fmt(state.trimOut)} · Salida aprox: ${fmt(plan.totalOutDur)} · ${state.freezes.length} poses · ${fpsTag} fps`;
+    updateTitleTimingHint();
+  }
+
+  // --- 16:9 STAGE FITTER (EXACT MATCH WITH 1920x1080 EXPORT) ---
+  function fitStageFrame() {
+    const cw = stageContainer.clientWidth;
+    const ch = stageContainer.clientHeight;
+    if (cw <= 0 || ch <= 0) return;
+    const target = 16 / 9;
+    let w = cw;
+    let h = w / target;
+    if (h > ch) {
+      h = ch;
+      w = h * target;
+    }
+    stageFrame.style.width = Math.floor(w) + 'px';
+    stageFrame.style.height = Math.floor(h) + 'px';
+  }
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(fitStageFrame).observe(stageContainer);
+  }
+  window.addEventListener('resize', fitStageFrame);
+
+  // --- TITLE STUDIO: DRAWING ENGINE (1920×1080 TRANSPARENT CANVAS) ---
+  function getTitleWindow(totalOutDur) {
+    const durTotal = Math.max(0.2, Number.isFinite(totalOutDur) ? totalOutDur : 10);
+    const tCfg = state.title;
+    let st = 0;
+    let en = durTotal;
+    if (tCfg.timingMode === 'full') {
+      st = 0; en = durTotal;
+    } else if (tCfg.timingMode === 'outro') {
+      const d = Math.min(durTotal, Math.max(0.4, tCfg.duration));
+      st = Math.max(0, durTotal - d);
+      en = durTotal;
+    } else if (tCfg.timingMode === 'custom') {
+      st = clamp(tCfg.startTime, 0, Math.max(0, durTotal - 0.25));
+      en = clamp(st + Math.max(0.4, tCfg.duration), st + 0.25, durTotal);
+    } else {
+      st = 0;
+      en = Math.min(durTotal, Math.max(0.4, tCfg.duration));
+    }
+    return { st, en, dur: Math.max(0.25, en - st) };
+  }
+
+  function hexToRgba(hex, alpha01) {
+    const h = (hex || '#000000').replace('#', '');
+    const r = parseInt(h.slice(0, 2), 16) || 0;
+    const g = parseInt(h.slice(2, 4), 16) || 0;
+    const b = parseInt(h.slice(4, 6), 16) || 0;
+    return `rgba(${r},${g},${b},${clamp(alpha01, 0, 1).toFixed(3)})`;
+  }
+
+  function seededRand(seed) {
+    let s = seed % 2147483647;
+    if (s <= 0) s += 2147483646;
+    return () => {
+      s = (s * 16807) % 2147483647;
+      return (s - 1) / 2147483646;
+    };
+  }
+
+  function roundRectPath(ctx, x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  function starburstPath(ctx, cx, cy, rx, ry, spikes, innerRatio) {
+    ctx.beginPath();
+    const total = spikes * 2;
+    for (let i = 0; i < total; i++) {
+      const ang = (i * Math.PI) / spikes - Math.PI / 2;
+      const mult = (i % 2 === 0) ? 1.0 : innerRatio;
+      const jitter = (i % 2 === 0) ? (1 + ((i * 7) % 5 - 2) * 0.03) : 1;
+      const px = cx + Math.cos(ang) * rx * mult * jitter;
+      const py = cy + Math.sin(ang) * ry * mult * jitter;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  function speechBubblePath(ctx, x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    const tailX = x + Math.max(rr + 42, w * 0.24);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.lineTo(tailX + 26, y + h);
+    ctx.lineTo(tailX - 24, y + h + 46);
+    ctx.lineTo(tailX - 6, y + h);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  function drawNotchedRectPath(ctx, x, y, w, h, c) {
+    ctx.beginPath();
+    ctx.moveTo(x + c, y);
+    ctx.lineTo(x + w - c, y);
+    ctx.lineTo(x + w, y + c);
+    ctx.lineTo(x + w, y + h - c);
+    ctx.lineTo(x + w - c, y + h);
+    ctx.lineTo(x + c, y + h);
+    ctx.lineTo(x, y + h - c);
+    ctx.lineTo(x, y + c);
+    ctx.closePath();
+  }
+
+  function drawTape(ctx, x, y, w, h, angleRad) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angleRad);
+    ctx.fillStyle = 'rgba(253, 230, 138, 0.72)';
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-w / 2, -h / 2, w, h);
+    ctx.fillStyle = 'rgba(217, 119, 6, 0.16)';
+    for (let sx = -w / 2 + 8; sx < w / 2 - 4; sx += 18) {
+      ctx.fillRect(sx, -h / 2, 6, h);
+    }
+    ctx.restore();
+  }
+
+  function drawConfetti(ctx, bw, bh, seedStr) {
+    let seed = 42;
+    for (let i = 0; i < seedStr.length; i++) seed = (seed * 31 + seedStr.charCodeAt(i)) % 100000;
+    const rng = seededRand(seed);
+    const palette = ['#f43f5e', '#facc15', '#22d3ee', '#4ade80', '#a855f7', '#fb923c', '#ffffff'];
+    const rx = bw * 0.62;
+    const ry = bh * 0.78;
+    for (let i = 0; i < 40; i++) {
+      const ang = rng() * Math.PI * 2;
+      const dist = 0.74 + rng() * 0.42;
+      const px = Math.cos(ang) * rx * dist;
+      const py = Math.sin(ang) * ry * dist;
+      const col = palette[Math.floor(rng() * palette.length)];
+      const sz = 9 + rng() * 14;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(rng() * Math.PI * 2);
+      ctx.fillStyle = col;
+      const kind = i % 3;
+      if (kind === 0) {
+        ctx.fillRect(-sz / 2, -sz * 0.28, sz, sz * 0.56);
+      } else if (kind === 1) {
+        ctx.beginPath(); ctx.arc(0, 0, sz * 0.36, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.beginPath(); ctx.moveTo(0, -sz / 2); ctx.lineTo(sz / 2, sz / 2); ctx.lineTo(-sz / 2, sz / 2); ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  function getTitleAnchorCoords(cfg) {
+    let cx = 960;
+    let cy = 540;
+    switch (cfg.anchor) {
+      case 'tl': cx = 384; cy = 190; break;
+      case 'top': cx = 960; cy = 190; break;
+      case 'tr': cx = 1536; cy = 190; break;
+      case 'left': cx = 420; cy = 540; break;
+      case 'right': cx = 1500; cy = 540; break;
+      case 'bl': cx = 384; cy = 875; break;
+      case 'bottom': cx = 960; cy = 875; break;
+      case 'br': cx = 1536; cy = 875; break;
+      default: cx = 960; cy = 540; break;
+    }
+    cx = clamp(cx + (cfg.offsetX || 0), 160, 1760);
+    cy = clamp(cy + (cfg.offsetY || 0), 110, 970);
+    return { cx, cy };
+  }
+
+  function drawTitleOnCanvas(targetCanvas, cfg, opts = {}) {
+    const W = 1920;
+    const H = 1080;
+    const ctx = targetCanvas.getContext('2d');
+    if (!opts.skipClear && !opts.centeredBox) {
+      targetCanvas.width = opts.width || W;
+      targetCanvas.height = opts.height || H;
+      ctx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
+    }
+
+    const rawText = (cfg.text || '').trim();
+    if (!rawText) return { cx: 960, cy: 540, ox: 0, oy: 0, boxW: 400, boxH: 200 };
+
+    const fontMeta = TITLE_FONTS.find(f => f.id === cfg.font) || TITLE_FONTS[0];
+    const mainText = cfg.uppercase ? rawText.toUpperCase() : rawText;
+    const subText = (cfg.subtitle || '').trim();
+    const lines = mainText.split(/\r?\n/).slice(0, 3);
+    const emoji = (cfg.emoji || '').trim();
+
+    let mainPx = cfg.size;
+    const weight = (cfg.font === 'hand' || cfg.font === 'serif' || cfg.font === 'cine') ? '700' : '900';
+    ctx.font = `${weight} ${mainPx}px ${fontMeta.stack}`;
+    const maxAllowedW = cfg.design === 'cinema' ? 1640 : 1480;
+    let widest = 0;
+    lines.forEach(ln => { widest = Math.max(widest, ctx.measureText(ln).width); });
+    if (widest > maxAllowedW) {
+      mainPx = Math.max(36, Math.floor(mainPx * (maxAllowedW / widest)));
+      ctx.font = `${weight} ${mainPx}px ${fontMeta.stack}`;
+      widest = 0;
+      lines.forEach(ln => { widest = Math.max(widest, ctx.measureText(ln).width); });
+    }
+
+    const lineHeight = mainPx * 1.14;
+    const mainBlockH = lines.length * lineHeight;
+    const subPx = Math.max(24, Math.round(mainPx * 0.36));
+    let subW = 0;
+    if (subText) {
+      ctx.font = `700 ${subPx}px ${fontMeta.stack}`;
+      subW = ctx.measureText(subText).width;
+    }
+
+    const emojiSize = emoji ? Math.round(mainPx * 0.92) : 0;
+    const emojiGap = emoji ? Math.round(mainPx * 0.25) : 0;
+    const textW = Math.max(widest, subW);
+    const contentW = textW + (emoji ? emojiSize + emojiGap : 0);
+    const contentH = mainBlockH + (subText ? subPx * 1.38 : 0);
+
+    const padX = cfg.design === 'cinema' ? 110 : cfg.design === 'comic' ? 92 : 64;
+    const padY = cfg.design === 'polaroid' ? 48 : cfg.design === 'comic' ? 58 : 38;
+    const boxW = Math.min(1840, contentW + padX * 2);
+    const boxH = Math.min(720, contentH + padY * 2);
+
+    const { cx, cy } = getTitleAnchorCoords(cfg);
+    const alphaOp = clamp((cfg.bgOpacity ?? 90) / 100, 0, 1);
+
+    const diag = Math.ceil(Math.hypot(boxW, boxH) * 0.65);
+    const outW = opts.centeredBox ? (cfg.design === 'cinema' ? W : Math.min(1920, Math.max(64, Math.floor((diag * 2) / 2) * 2))) : W;
+    const outH = opts.centeredBox ? Math.min(1080, Math.max(64, Math.floor((diag * 1.55) / 2) * 2)) : H;
+
+    if (opts.centeredBox) {
+      targetCanvas.width = outW;
+      targetCanvas.height = outH;
+      ctx.clearRect(0, 0, outW, outH);
+    }
+
+    const drawCx = opts.centeredBox ? outW / 2 : cx;
+    const drawCy = opts.centeredBox ? outH / 2 : cy;
+
+    function makeTextFill() {
+      if (cfg.gradient === 'vertical') {
+        const g = ctx.createLinearGradient(0, -contentH / 2, 0, contentH / 2);
+        g.addColorStop(0, cfg.color1);
+        g.addColorStop(1, cfg.color2);
+        return g;
+      }
+      if (cfg.gradient === 'horizontal') {
+        const g = ctx.createLinearGradient(-contentW / 2, 0, contentW / 2, 0);
+        g.addColorStop(0, cfg.color1);
+        g.addColorStop(1, cfg.color2);
+        return g;
+      }
+      if (cfg.gradient === 'rainbow') {
+        const g = ctx.createLinearGradient(-contentW / 2, 0, contentW / 2, 0);
+        g.addColorStop(0.0, '#ff4d6d');
+        g.addColorStop(0.25, '#ffd166');
+        g.addColorStop(0.5, '#06d6a0');
+        g.addColorStop(0.75, '#38bdf8');
+        g.addColorStop(1.0, '#c084fc');
+        return g;
+      }
+      return cfg.color1;
+    }
+
+    ctx.save();
+    if (opts.animAlpha !== undefined) ctx.globalAlpha = clamp(opts.animAlpha, 0, 1);
+    const tx = drawCx + (opts.animDx || 0);
+    const ty = drawCy + (opts.animDy || 0);
+    ctx.translate(tx, ty);
+    ctx.rotate(((cfg.rotation || 0) + (opts.animRotDeg || 0)) * Math.PI / 180);
+
+    const bx = -boxW / 2;
+    const by = -boxH / 2;
+
+    if (cfg.design === 'comic') {
+      if (alphaOp > 0.02) {
+        ctx.save();
+        ctx.translate(12, 12);
+        starburstPath(ctx, 0, 0, boxW * 0.62, boxH * 0.72, 14, 0.76);
+        ctx.fillStyle = hexToRgba('#000000', alphaOp * 0.88);
+        ctx.fill();
+        ctx.restore();
+
+        starburstPath(ctx, 0, 0, boxW * 0.62, boxH * 0.72, 14, 0.76);
+        ctx.fillStyle = hexToRgba(cfg.bgColor, alphaOp);
+        ctx.fill();
+        ctx.lineWidth = 10;
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#111827';
+        ctx.stroke();
+
+        starburstPath(ctx, 0, 0, boxW * 0.56, boxH * 0.64, 14, 0.80);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = hexToRgba('#ffffff', alphaOp * 0.45);
+        ctx.stroke();
+      }
+    } else if (cfg.design === 'neon') {
+      if (alphaOp > 0.02) {
+        roundRectPath(ctx, bx, by, boxW, boxH, 28);
+        ctx.fillStyle = hexToRgba(cfg.bgColor, alphaOp);
+        ctx.fill();
+        ctx.save();
+        ctx.shadowColor = '#06b6d4';
+        ctx.shadowBlur = 28;
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#22d3ee';
+        ctx.stroke();
+        ctx.shadowColor = '#f472b6';
+        ctx.shadowBlur = 14;
+        roundRectPath(ctx, bx + 10, by + 10, boxW - 20, boxH - 20, 20);
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#f472b6';
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (cfg.design === 'retro') {
+      if (alphaOp > 0.02) {
+        roundRectPath(ctx, bx, by, boxW, boxH, 16);
+        const bgGrad = ctx.createLinearGradient(0, by, 0, by + boxH);
+        bgGrad.addColorStop(0, hexToRgba('#2e1065', alphaOp));
+        bgGrad.addColorStop(0.55, hexToRgba(cfg.bgColor, alphaOp));
+        bgGrad.addColorStop(1, hexToRgba('#831843', alphaOp));
+        ctx.fillStyle = bgGrad;
+        ctx.fill();
+        ctx.save();
+        ctx.clip();
+        ctx.strokeStyle = hexToRgba('#f472b6', 0.35 * alphaOp);
+        ctx.lineWidth = 2;
+        for (let gy = by + boxH * 0.56; gy < by + boxH; gy += 16) {
+          ctx.beginPath(); ctx.moveTo(bx, gy); ctx.lineTo(bx + boxW, gy); ctx.stroke();
+        }
+        ctx.restore();
+        roundRectPath(ctx, bx, by, boxW, boxH, 16);
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = '#f472b6';
+        ctx.stroke();
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, bx + 8, by + 8, boxW - 16, boxH - 16, 10);
+        ctx.strokeStyle = '#22d3ee';
+        ctx.stroke();
+      }
+    } else if (cfg.design === 'polaroid') {
+      if (alphaOp > 0.02) {
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.45)';
+        ctx.shadowBlur = 24;
+        ctx.shadowOffsetY = 12;
+        roundRectPath(ctx, bx, by, boxW, boxH + 12, 8);
+        ctx.fillStyle = hexToRgba(cfg.bgColor, alphaOp);
+        ctx.fill();
+        ctx.restore();
+        roundRectPath(ctx, bx, by, boxW, boxH + 12, 8);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(15,23,42,0.16)';
+        ctx.stroke();
+        drawTape(ctx, bx + 34, by + 4, 96, 30, -0.45);
+        drawTape(ctx, bx + boxW - 34, by + 6, 96, 30, 0.42);
+      }
+    } else if (cfg.design === 'bubble') {
+      if (alphaOp > 0.02) {
+        ctx.save();
+        ctx.translate(10, 10);
+        speechBubblePath(ctx, bx, by, boxW, boxH, 42);
+        ctx.fillStyle = hexToRgba('#000000', alphaOp * 0.85);
+        ctx.fill();
+        ctx.restore();
+        speechBubblePath(ctx, bx, by, boxW, boxH, 42);
+        ctx.fillStyle = hexToRgba(cfg.bgColor, alphaOp);
+        ctx.fill();
+        ctx.lineWidth = 9;
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#111827';
+        ctx.stroke();
+      }
+    } else if (cfg.design === 'cinema') {
+      if (alphaOp > 0.02) {
+        const bandW = 1920;
+        const bandH = boxH + 22;
+        ctx.fillStyle = hexToRgba(cfg.bgColor, alphaOp);
+        ctx.fillRect(-bandW / 2, -bandH / 2, bandW, bandH);
+        ctx.strokeStyle = hexToRgba('#fbbf24', Math.min(1, alphaOp + 0.15));
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(-bandW / 2, -bandH / 2 + 12); ctx.lineTo(bandW / 2, -bandH / 2 + 12); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-bandW / 2, bandH / 2 - 12); ctx.lineTo(bandW / 2, bandH / 2 - 12); ctx.stroke();
+      }
+    } else if (cfg.design === 'arcade') {
+      if (alphaOp > 0.02) {
+        drawNotchedRectPath(ctx, bx, by, boxW, boxH, 26);
+        ctx.fillStyle = hexToRgba(cfg.bgColor, alphaOp);
+        ctx.fill();
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = '#4ade80';
+        ctx.stroke();
+        drawNotchedRectPath(ctx, bx + 11, by + 11, boxW - 22, boxH - 22, 18);
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#22d3ee';
+        ctx.stroke();
+      }
+    } else if (cfg.design === 'party') {
+      drawConfetti(ctx, boxW, boxH, rawText);
+      if (alphaOp > 0.02) {
+        ctx.save();
+        ctx.translate(8, 8);
+        roundRectPath(ctx, bx, by, boxW, boxH, boxH / 2);
+        ctx.fillStyle = hexToRgba('#000000', alphaOp * 0.45);
+        ctx.fill();
+        ctx.restore();
+        roundRectPath(ctx, bx, by, boxW, boxH, boxH / 2);
+        const pg = ctx.createLinearGradient(bx, 0, bx + boxW, 0);
+        pg.addColorStop(0, hexToRgba(cfg.bgColor, alphaOp));
+        pg.addColorStop(0.5, hexToRgba('#f97316', alphaOp));
+        pg.addColorStop(1, hexToRgba('#eab308', alphaOp));
+        ctx.fillStyle = pg;
+        ctx.fill();
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+      }
+    } else if (cfg.design === 'vhs') {
+      if (alphaOp > 0.02) {
+        ctx.fillStyle = hexToRgba(cfg.bgColor, alphaOp);
+        ctx.fillRect(bx, by, boxW, boxH);
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        for (let sy = by; sy < by + boxH; sy += 6) {
+          ctx.fillRect(bx, sy, boxW, 2);
+        }
+        const bl = 34;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 5;
+        const corners = [
+          [[bx, by + bl], [bx, by], [bx + bl, by]],
+          [[bx + boxW - bl, by], [bx + boxW, by], [bx + boxW, by + bl]],
+          [[bx, by + boxH - bl], [bx, by + boxH], [bx + bl, by + boxH]],
+          [[bx + boxW - bl, by + boxH], [bx + boxW, by + boxH], [bx + boxW, by + boxH - bl]]
+        ];
+        corners.forEach(c => {
+          ctx.beginPath(); ctx.moveTo(c[0][0], c[0][1]); ctx.lineTo(c[1][0], c[1][1]); ctx.lineTo(c[2][0], c[2][1]); ctx.stroke();
+        });
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath(); ctx.arc(bx + 32, by + 26, 9, 0, Math.PI * 2); ctx.fill();
+        ctx.font = '700 22px "Courier New", monospace';
+        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText('REC', bx + 48, by + 27);
+      }
+    } else if (cfg.design === 'chalk') {
+      if (alphaOp > 0.02) {
+        roundRectPath(ctx, bx, by, boxW, boxH, 12);
+        ctx.fillStyle = hexToRgba(cfg.bgColor, alphaOp);
+        ctx.fill();
+        ctx.lineWidth = 10;
+        ctx.strokeStyle = '#78350f';
+        ctx.stroke();
+        roundRectPath(ctx, bx + 14, by + 14, boxW - 28, boxH - 28, 6);
+        ctx.save();
+        ctx.setLineDash([14, 10]);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(254,249,195,0.65)';
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (cfg.design === 'clean') {
+      if (alphaOp > 0.02) {
+        roundRectPath(ctx, bx, by, boxW, boxH, 22);
+        ctx.fillStyle = hexToRgba(cfg.bgColor, alphaOp);
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+        ctx.stroke();
+      }
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+
+    const textCenterX = emoji ? -(emojiSize + emojiGap) / 2 : 0;
+    const startY = -contentH / 2 + lineHeight / 2;
+    const fillStyle = makeTextFill();
+
+    function drawOneLine(str, x, y, fontStr, isSub) {
+      ctx.font = fontStr;
+      const sw = isSub ? Math.max(0, Math.round(cfg.strokeWidth * 0.45)) : cfg.strokeWidth;
+
+      if (cfg.shadowStyle === 'glitch') {
+        ctx.save();
+        ctx.fillStyle = '#06b6d4';
+        ctx.fillText(str, x - 7, y + 2);
+        ctx.fillStyle = '#f43f5e';
+        ctx.fillText(str, x + 7, y - 2);
+        ctx.restore();
+      } else if (cfg.shadowStyle === 'extrude') {
+        ctx.save();
+        ctx.fillStyle = cfg.strokeColor || '#111827';
+        const depth = isSub ? 4 : 9;
+        for (let d = depth; d >= 1; d--) {
+          ctx.fillText(str, x + d * 1.1, y + d * 1.1);
+        }
+        ctx.restore();
+      } else if (cfg.shadowStyle === 'hard') {
+        ctx.save();
+        ctx.fillStyle = 'rgba(0,0,0,0.88)';
+        const off = isSub ? 4 : 8;
+        ctx.fillText(str, x + off, y + off);
+        ctx.restore();
+      }
+
+      if (sw > 0) {
+        ctx.save();
+        if (cfg.shadowStyle === 'soft' || cfg.design === 'sticker') {
+          ctx.shadowColor = 'rgba(0,0,0,0.55)';
+          ctx.shadowBlur = cfg.design === 'sticker' ? 20 : 12;
+          ctx.shadowOffsetY = cfg.design === 'sticker' ? 8 : 5;
+        }
+        if (cfg.design === 'sticker') {
+          ctx.strokeStyle = '#111827';
+          ctx.lineWidth = sw * 2 + 8;
+          ctx.strokeText(str, x, y);
+        }
+        ctx.strokeStyle = cfg.strokeColor;
+        ctx.lineWidth = sw * 2;
+        ctx.strokeText(str, x, y);
+        ctx.restore();
+      }
+
+      ctx.save();
+      if (cfg.shadowStyle === 'neon') {
+        ctx.shadowColor = cfg.color2 || '#22d3ee';
+        ctx.shadowBlur = 32;
+      } else if (cfg.shadowStyle === 'soft' && sw === 0) {
+        ctx.shadowColor = 'rgba(0,0,0,0.68)';
+        ctx.shadowBlur = 16;
+        ctx.shadowOffsetY = 6;
+      }
+      ctx.fillStyle = isSub ? (cfg.design === 'polaroid' || cfg.design === 'bubble' ? '#334155' : '#fef9c3') : fillStyle;
+      ctx.fillText(str, x, y);
+      if (cfg.shadowStyle === 'neon') {
+        ctx.shadowColor = cfg.color1 || '#67e8f9';
+        ctx.shadowBlur = 12;
+        ctx.fillText(str, x, y);
+      }
+      ctx.restore();
+    }
+
+    const mainFontStr = `${weight} ${mainPx}px ${fontMeta.stack}`;
+    lines.forEach((ln, i) => {
+      drawOneLine(ln, textCenterX, startY + i * lineHeight, mainFontStr, false);
+    });
+
+    if (subText) {
+      const subY = -contentH / 2 + mainBlockH + subPx * 0.72;
+      drawOneLine(subText, textCenterX, subY, `700 ${subPx}px ${fontMeta.stack}`, true);
+    }
+
+    if (emoji) {
+      ctx.save();
+      const ex = textCenterX + textW / 2 + emojiGap + emojiSize / 2;
+      const ey = -contentH / 2 + mainBlockH / 2;
+      ctx.translate(ex, ey);
+      ctx.rotate(0.14);
+      ctx.font = `${emojiSize}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+      if (cfg.design === 'sticker') {
+        ctx.shadowColor = 'rgba(0,0,0,0.45)';
+        ctx.shadowBlur = 14;
+        ctx.shadowOffsetY = 6;
+      }
+      ctx.fillText(emoji, 0, 4);
+      ctx.restore();
+    }
+
+    ctx.restore();
+
+    const ox = Math.max(0, Math.min(1920 - outW, Math.round((cx - outW / 2) / 2) * 2));
+    const oy = Math.max(0, Math.min(1080 - outH, Math.round((cy - outH / 2) / 2) * 2));
+    return { cx, cy, ox, oy, boxW: outW, boxH: outH };
+  }
+
+  function evalTitleAnim(elapsed, st, en, cfg) {
+    if (elapsed < st || elapsed > en) return { visible: false };
+    const localT = elapsed - st;
+    const dur = Math.max(0.25, en - st);
+    const inD = Math.min(dur * 0.45, Math.max(0, cfg.animIn));
+    const outD = Math.min(dur * 0.45, Math.max(0, cfg.animOut));
+
+    let alpha = 1;
+    let dx = 0;
+    let dy = 0;
+    let rotDeg = 0;
+
+    if (cfg.anim === 'none') {
+      return { visible: true, alpha: 1, dx: 0, dy: 0, rotDeg: 0 };
+    }
+
+    if (cfg.anim === 'flash') {
+      if (localT < 0.65 && (localT % 0.16) <= 0.045) return { visible: false };
+    } else if (inD >= 0.03 && localT < inD) {
+      const fd = cfg.anim === 'bounce' ? Math.min(inD, 0.16) : inD;
+      alpha = Math.min(alpha, localT / Math.max(0.01, fd));
+    }
+
+    if (outD >= 0.03 && localT > dur - outD) {
+      alpha = Math.min(alpha, Math.max(0, (dur - localT) / outD));
+    }
+
+    const u = inD > 0.02 ? clamp(localT / inD, 0, 1) : 1;
+    const easeOut = Math.pow(1 - u, 3);
+    if (cfg.anim === 'slideUp') dy = easeOut * 420;
+    else if (cfg.anim === 'slideDown') dy = -easeOut * 420;
+    else if (cfg.anim === 'slideLeft') dx = -easeOut * 700;
+    else if (cfg.anim === 'slideRight') dx = easeOut * 700;
+    else if (cfg.anim === 'bounce' && u < 1) dy = -Math.abs(Math.cos(u * 2.5 * Math.PI)) * Math.exp(-4 * u) * 340;
+    else if (cfg.anim === 'float') dy = Math.sin(localT * 3.2) * 18;
+    else if (cfg.anim === 'shake') { dx = Math.sin(localT * 34) * 9; dy = Math.cos(localT * 27) * 6; }
+    else if (cfg.anim === 'swing') rotDeg = (Math.sin(localT * 3.8) * 0.065) * 180 / Math.PI;
+
+    return { visible: true, alpha: clamp(alpha, 0, 1), dx, dy, rotDeg };
+  }
+
+  function refreshTitlePreview(forceAnimState = null) {
+    const tCfg = state.title;
+    const hasText = Boolean((tCfg.text || '').trim());
+    const active = tCfg.enabled && hasText;
+    $('hudTitleBadge').style.display = active ? 'inline-flex' : 'none';
+
+    const showStatic = active && (state.activeTab === 'title' || state.pinTitlePreview);
+    if (forceAnimState) {
+      if (!active || !forceAnimState.visible) {
+        titleCanvas.classList.remove('visible');
+        return;
+      }
+      drawTitleOnCanvas(titleCanvas, tCfg, {
+        animAlpha: forceAnimState.alpha,
+        animDx: forceAnimState.dx,
+        animDy: forceAnimState.dy,
+        animRotDeg: forceAnimState.rotDeg
+      });
+      titleCanvas.classList.add('visible');
+      return;
+    }
+
+    if (showStatic && !state.previewing) {
+      drawTitleOnCanvas(titleCanvas, tCfg);
+      titleCanvas.classList.add('visible');
+    } else if (!state.previewing) {
+      titleCanvas.classList.remove('visible');
+    }
+    updateTitleTimingHint();
+  }
+
+  function updateTitleTimingHint() {
+    const el = $('titleTimingHint');
+    if (!el) return;
+    const plan = buildPlan();
+    const outDur = plan.totalOutDur > 0 ? plan.totalOutDur : (state.duration || 10);
+    const win = getTitleWindow(outDur);
+    el.textContent = `Visible en el vídeo final de ${fmt(win.st)} a ${fmt(win.en)} (${win.dur.toFixed(1)}s).`;
+    $('titleCustomStartWrap').style.opacity = state.title.timingMode === 'custom' ? '1' : '0.45';
+    $('titleStartTime').disabled = state.title.timingMode !== 'custom';
+    $('titleDuration').disabled = state.title.timingMode === 'full';
+  }
+
+  function stopTitleAnimTest() {
+    state.testingTitleAnim = false;
+    if (state.titleAnimRaf) {
+      cancelAnimationFrame(state.titleAnimRaf);
+      state.titleAnimRaf = null;
+    }
+    $('btnTestTitleAnim').textContent = '▶ Probar';
+  }
+
+  function populateTitleStudioControls() {
+    const fSel = $('titleFont');
+    fSel.innerHTML = '';
+    TITLE_FONTS.forEach(f => {
+      const opt = document.createElement('option');
+      opt.value = f.id;
+      opt.textContent = f.label;
+      opt.style.fontFamily = f.stack;
+      fSel.appendChild(opt);
+    });
+
+    const eRow = $('emojiRow');
+    eRow.innerHTML = '';
+    TITLE_EMOJIS.forEach(em => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'emoji-btn';
+      b.textContent = em || '∅';
+      b.title = em ? `Añadir ${em}` : 'Sin emoji';
+      b.dataset.emoji = em;
+      b.addEventListener('click', () => {
+        state.title.emoji = em;
+        syncTitleInputs();
+        refreshTitlePreview();
+        updateCommandPreview();
+        saveLocal();
+      });
+      eRow.appendChild(b);
+    });
+
+    const dGrid = $('designGrid');
+    dGrid.innerHTML = '';
+    TITLE_DESIGNS.forEach(d => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'design-btn';
+      b.dataset.design = d.id;
+      b.innerHTML = `<span class="design-swatch" style="background:${d.swatch}; color:${d.swatchText};">${d.tag}</span><span>${escHtml(d.name)}</span>`;
+      b.addEventListener('click', () => {
+        state.title = { ...state.title, ...d.preset, design: d.id, enabled: true };
+        syncTitleInputs();
+        refreshTitlePreview();
+        updateCommandPreview();
+        saveLocal();
+        showToast(`Diseño «${d.name}» aplicado`, 'ok');
+      });
+      dGrid.appendChild(b);
+    });
+
+    document.querySelectorAll('.pos-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        state.title.anchor = b.dataset.anchor;
+        state.title.offsetX = 0;
+        state.title.offsetY = 0;
+        syncTitleInputs();
+        refreshTitlePreview();
+        updateCommandPreview();
+        saveLocal();
+      });
+    });
+  }
+
+  function syncTitleInputs() {
+    const t = state.title;
+    $('titleEnabled').checked = t.enabled;
+    $('titleText').value = t.text;
+    $('titleSubtitle').value = t.subtitle;
+    $('titleUppercase').checked = t.uppercase;
+    $('titleFont').value = t.font;
+    $('titleShadow').value = t.shadowStyle;
+    $('titleGradient').value = t.gradient;
+    $('titleAnim').value = t.anim;
+    $('titleColor1').value = t.color1;
+    $('titleColor2').value = t.color2;
+    $('titleStrokeColor').value = t.strokeColor;
+    $('titleBgColor').value = t.bgColor;
+    $('titleSize').value = t.size;
+    $('lblTitleSize').textContent = t.size + 'px';
+    $('titleStrokeWidth').value = t.strokeWidth;
+    $('lblTitleStroke').textContent = t.strokeWidth + 'px';
+    $('titleRotation').value = t.rotation;
+    $('lblTitleRot').textContent = t.rotation + '°';
+    $('titleBgOpacity').value = t.bgOpacity;
+    $('lblTitleBgOp').textContent = t.bgOpacity + '%';
+    $('titleOffsetX').value = t.offsetX;
+    $('lblTitleOffX').textContent = t.offsetX + 'px';
+    $('titleOffsetY').value = t.offsetY;
+    $('lblTitleOffY').textContent = t.offsetY + 'px';
+    $('titleTimingMode').value = t.timingMode;
+    $('titleStartTime').value = t.startTime;
+    $('titleDuration').value = t.duration;
+    $('titleAnimIn').value = t.animIn;
+    $('titleAnimOut').value = t.animOut;
+
+    const dObj = TITLE_DESIGNS.find(x => x.id === t.design);
+    $('titleDesignName').textContent = dObj ? dObj.name : '';
+    document.querySelectorAll('.design-btn').forEach(b => b.classList.toggle('active', b.dataset.design === t.design));
+    document.querySelectorAll('.emoji-btn').forEach(b => b.classList.toggle('active', b.dataset.emoji === t.emoji));
+    document.querySelectorAll('.pos-btn').forEach(b => b.classList.toggle('active', b.dataset.anchor === t.anchor));
+    $('btnToggleTitleEye').classList.toggle('cyan', state.pinTitlePreview);
+    updateTitleTimingHint();
+  }
+
+  function bindTitleInputs() {
+    const onChange = (id, fn) => {
+      const el = $(id);
+      const handler = () => {
+        fn();
+        syncTitleInputs();
+        refreshTitlePreview();
+        updateCommandPreview();
+        saveLocal();
+      };
+      el.addEventListener('input', handler);
+      el.addEventListener('change', handler);
+    };
+    onChange('titleEnabled', () => { state.title.enabled = $('titleEnabled').checked; });
+    onChange('titleText', () => {
+      state.title.text = $('titleText').value;
+      if (state.title.text.trim() && !state.title.enabled) state.title.enabled = true;
+    });
+    onChange('titleSubtitle', () => { state.title.subtitle = $('titleSubtitle').value; });
+    onChange('titleUppercase', () => { state.title.uppercase = $('titleUppercase').checked; });
+    onChange('titleFont', () => { state.title.font = $('titleFont').value; });
+    onChange('titleShadow', () => { state.title.shadowStyle = $('titleShadow').value; });
+    onChange('titleGradient', () => { state.title.gradient = $('titleGradient').value; });
+    onChange('titleAnim', () => { state.title.anim = $('titleAnim').value; });
+    onChange('titleColor1', () => { state.title.color1 = $('titleColor1').value; });
+    onChange('titleColor2', () => { state.title.color2 = $('titleColor2').value; });
+    onChange('titleStrokeColor', () => { state.title.strokeColor = $('titleStrokeColor').value; });
+    onChange('titleBgColor', () => { state.title.bgColor = $('titleBgColor').value; });
+    onChange('titleSize', () => { state.title.size = parseInt($('titleSize').value, 10) || 100; });
+    onChange('titleStrokeWidth', () => { state.title.strokeWidth = parseInt($('titleStrokeWidth').value, 10) || 0; });
+    onChange('titleRotation', () => { state.title.rotation = parseInt($('titleRotation').value, 10) || 0; });
+    onChange('titleBgOpacity', () => { state.title.bgOpacity = parseInt($('titleBgOpacity').value, 10) || 0; });
+    onChange('titleOffsetX', () => { state.title.offsetX = parseInt($('titleOffsetX').value, 10) || 0; });
+    onChange('titleOffsetY', () => { state.title.offsetY = parseInt($('titleOffsetY').value, 10) || 0; });
+    onChange('titleTimingMode', () => { state.title.timingMode = $('titleTimingMode').value; });
+    onChange('titleStartTime', () => { state.title.startTime = Math.max(0, parseFloat($('titleStartTime').value) || 0); });
+    onChange('titleDuration', () => { state.title.duration = clamp(parseFloat($('titleDuration').value) || 3.5, 0.4, 120); });
+    onChange('titleAnimIn', () => { state.title.animIn = clamp(parseFloat($('titleAnimIn').value) || 0, 0, 4); });
+    onChange('titleAnimOut', () => { state.title.animOut = clamp(parseFloat($('titleAnimOut').value) || 0, 0, 4); });
+
+    $('btnCenterTitleOffset').addEventListener('click', () => {
+      state.title.offsetX = 0; state.title.offsetY = 0;
+      syncTitleInputs(); refreshTitlePreview(); updateCommandPreview(); saveLocal();
+    });
+
+    $('btnToggleTitleEye').addEventListener('click', () => {
+      state.pinTitlePreview = !state.pinTitlePreview;
+      syncTitleInputs();
+      refreshTitlePreview();
+      showToast(state.pinTitlePreview ? 'Título visible en todas las pestañas.' : 'Título visible solo en pestaña Título y Previa.');
+    });
+
+    $('btnTestTitleAnim').addEventListener('click', () => {
+      if (state.testingTitleAnim) {
+        stopTitleAnimTest();
+        refreshTitlePreview();
+        return;
+      }
+      if (!state.title.text.trim()) { showToast('Escribe primero el texto del título.', 'err'); return; }
+      if (!state.title.enabled) { state.title.enabled = true; syncTitleInputs(); }
+      stopPreview();
+      state.testingTitleAnim = true;
+      $('btnTestTitleAnim').textContent = '⏹ Parar';
+      const demoDur = clamp(state.title.duration, 1.4, 4.5);
+      const startWall = performance.now();
+      const loop = now => {
+        if (!state.testingTitleAnim) return;
+        const elapsed = (now - startWall) / 1000;
+        if (elapsed >= demoDur) {
+          stopTitleAnimTest();
+          refreshTitlePreview();
+          return;
+        }
+        const aState = evalTitleAnim(elapsed, 0, demoDur, state.title);
+        refreshTitlePreview(aState);
+        state.titleAnimRaf = requestAnimationFrame(loop);
+      };
+      state.titleAnimRaf = requestAnimationFrame(loop);
+    });
+
+    $('btnDownloadTitlePng').addEventListener('click', async () => {
+      if (!state.title.text.trim()) { showToast('Escribe primero el texto del título.', 'err'); return; }
+      try {
+        const off = document.createElement('canvas');
+        drawTitleOnCanvas(off, state.title, { centeredBox: state.title.anim === 'swing' });
+        const blob = await new Promise(res => off.toBlob(res, 'image/png'));
+        if (!blob) throw new Error('No se pudo crear el PNG');
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'title_overlay.png';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('title_overlay.png descargado.', 'ok');
+      } catch (_) {
+        showToast('Error al generar PNG del título.', 'err');
+      }
+    });
+  }
+
+  async function buildTitleOverlayPng() {
+    if (!state.title.enabled || !(state.title.text || '').trim()) return null;
+    const off = document.createElement('canvas');
+    const isSwing = state.title.anim === 'swing';
+    const box = drawTitleOnCanvas(off, state.title, { centeredBox: isSwing });
+    const blob = await new Promise(res => off.toBlob(res, 'image/png'));
+    if (!blob) throw new Error('No se pudo rasterizar el título a PNG.');
+    const buf = await blob.arrayBuffer();
+    return { buffer: buf, box };
   }
 
   // --- PLAYBACK & REAL-TIME PREVIEW ---
@@ -1672,6 +2969,7 @@
   function stopPreview() {
     state.previewing = false;
     if (state.rafId) { cancelAnimationFrame(state.rafId); state.rafId = null; }
+    stopTitleAnimTest();
     vid.pause();
     bgAudio.pause();
     fadeOverlay.style.opacity = 0;
@@ -1679,6 +2977,7 @@
     $('btnPlayRaw').textContent = '▶ Orig';
     $('hudStatus').textContent = 'Listo';
     $('hudStatus').className = 'pill';
+    refreshTitlePreview();
   }
 
   $('btnPlayPreview').addEventListener('click', () => {
@@ -1701,6 +3000,7 @@
 
     const fadeIn = Math.min(state.fadeInDur, plan.totalOutDur * 0.5);
     const fadeOut = Math.min(state.fadeOutDur, plan.totalOutDur * 0.5);
+    const titleWin = getTitleWindow(plan.totalOutDur);
     const startWall = performance.now();
 
     function tick(now) {
@@ -1726,6 +3026,13 @@
           $('hudStatus').className = 'pill motion';
         }
         $('tlPlayhead').style.left = clamp((vid.currentTime / state.duration) * 100, 0, 100) + '%';
+      }
+
+      if (state.title.enabled && (state.title.text || '').trim()) {
+        const aState = evalTitleAnim(elapsed, titleWin.st, titleWin.en, state.title);
+        refreshTitlePreview(aState);
+      } else {
+        titleCanvas.classList.remove('visible');
       }
 
       let op = 0;
@@ -1826,23 +3133,81 @@
       }
     });
 
+    let vCurrent = '';
     if (labels.length === 1) {
-      vFilters.push(
-        `${labels[0]}fade=t=in:st=0:d=${fadeIn.toFixed(3)}:color=black,` +
-        `fade=t=out:st=${fadeOutStart.toFixed(3)}:d=${fadeOut.toFixed(3)}:color=black[vout]`
-      );
+      vCurrent = labels[0];
     } else {
       vFilters.push(`${labels.join('')}concat=n=${labels.length}:v=1:a=0[vcat]`);
-      vFilters.push(
-        `[vcat]fade=t=in:st=0:d=${fadeIn.toFixed(3)}:color=black,` +
-        `fade=t=out:st=${fadeOutStart.toFixed(3)}:d=${fadeOut.toFixed(3)}:color=black[vout]`
-      );
+      vCurrent = '[vcat]';
     }
+
+    const hasTitle = Boolean(options.titleImageName && state.title.enabled && (state.title.text || '').trim());
+    if (hasTitle) {
+      const tCfg = state.title;
+      const tWin = getTitleWindow(totalOutDur);
+      const st = Number(tWin.st.toFixed(3));
+      const en = Number(tWin.en.toFixed(3));
+      const ovDur = Math.max(0.25, en - st);
+      const inD = Math.min(ovDur * 0.45, Math.max(0, tCfg.animIn));
+      const outD = Math.min(ovDur * 0.45, Math.max(0, tCfg.animOut));
+      const titleIdx = plan.segments.length;
+      vInputs.push('-i', options.titleImageName);
+
+      const ovChain = [`[${titleIdx}:v]format=rgba,loop=loop=-1:size=1:start=0,fps=${fpsStr},trim=duration=${ovDur.toFixed(3)},setpts=PTS-STARTPTS`];
+      if (tCfg.anim === 'swing') {
+        ovChain.push(`rotate=a='0.065*sin(t*3.8)':c=none:ow=iw:oh=ih`);
+      }
+      if (tCfg.anim !== 'none' && tCfg.anim !== 'flash' && inD >= 0.03) {
+        const fd = tCfg.anim === 'bounce' ? Math.min(inD, 0.16) : inD;
+        ovChain.push(`fade=t=in:st=0:d=${fd.toFixed(3)}:alpha=1`);
+      }
+      if (tCfg.anim !== 'none' && outD >= 0.03) {
+        ovChain.push(`fade=t=out:st=${Math.max(0, ovDur - outD).toFixed(3)}:d=${outD.toFixed(3)}:alpha=1`);
+      }
+      ovChain.push(`setpts=PTS+${st.toFixed(3)}/TB[tov]`);
+      vFilters.push(ovChain.join(','));
+
+      const box = options.titleBox || { ox: 0, oy: 0 };
+      const uExpr = `min(1,max(0,(t-${st.toFixed(3)})/${Math.max(0.05, inD).toFixed(3)}))`;
+      let xExpr = '0';
+      let yExpr = '0';
+      if (tCfg.anim === 'swing') {
+        xExpr = String(box.ox || 0);
+        yExpr = String(box.oy || 0);
+      } else if (tCfg.anim === 'slideUp') {
+        yExpr = `'if(lt(t,${(st + inD).toFixed(3)}),pow(1-${uExpr},3)*420,0)'`;
+      } else if (tCfg.anim === 'slideDown') {
+        yExpr = `'if(lt(t,${(st + inD).toFixed(3)}),-pow(1-${uExpr},3)*420,0)'`;
+      } else if (tCfg.anim === 'slideLeft') {
+        xExpr = `'if(lt(t,${(st + inD).toFixed(3)}),-pow(1-${uExpr},3)*700,0)'`;
+      } else if (tCfg.anim === 'slideRight') {
+        xExpr = `'if(lt(t,${(st + inD).toFixed(3)}),pow(1-${uExpr},3)*700,0)'`;
+      } else if (tCfg.anim === 'bounce') {
+        yExpr = `'if(lt(t,${(st + inD).toFixed(3)}),-abs(cos(${uExpr}*2.5*3.14159))*exp(-4*${uExpr})*340,0)'`;
+      } else if (tCfg.anim === 'float') {
+        yExpr = `'sin((t-${st.toFixed(3)})*3.2)*18'`;
+      } else if (tCfg.anim === 'shake') {
+        xExpr = `'sin((t-${st.toFixed(3)})*34)*9'`;
+        yExpr = `'cos((t-${st.toFixed(3)})*27)*6'`;
+      }
+
+      const enableExpr = tCfg.anim === 'flash'
+        ? `between(t,${st.toFixed(3)},${en.toFixed(3)})*if(lt(t,${(st + 0.65).toFixed(3)}),gt(mod(t-${st.toFixed(3)},0.16),0.045),1)`
+        : `between(t,${st.toFixed(3)},${en.toFixed(3)})`;
+
+      vFilters.push(`${vCurrent}[tov]overlay=x=${xExpr}:y=${yExpr}:eval=frame:eof_action=pass:enable='${enableExpr}'[vtitled]`);
+      vCurrent = '[vtitled]';
+    }
+
+    vFilters.push(
+      `${vCurrent}fade=t=in:st=0:d=${fadeIn.toFixed(3)}:color=black,` +
+      `fade=t=out:st=${fadeOutStart.toFixed(3)}:d=${fadeOut.toFixed(3)}:color=black[vout]`
+    );
 
     const vFilterComplexPass1 = vFilters.join(';');
     const pass2Inputs = [...vInputs];
     const pass2Filters = [...vFilters];
-    const nextIdx = plan.segments.length;
+    const nextIdx = plan.segments.length + (hasTitle ? 1 : 0);
     let audioMapArgs = [];
 
     if (inAudioName) {
@@ -1905,7 +3270,17 @@
     const nullTgt = platform === 'win' ? 'NUL' : '/dev/null';
     const vFile = state.sourceVideoMeta?.name || 'input.mp4';
     const aFile = state.audioFile ? state.audioFile.name : (state.sourceAudioMeta?.name || null);
-    const { pass1, pass2 } = buildFFmpegArgs(vFile, aFile, nullTgt, { hasSourceAudio: state.probedHasAudio });
+    const hasTitle = Boolean(state.title.enabled && (state.title.text || '').trim());
+    let titleBox = null;
+    if (hasTitle && state.title.anim === 'swing') {
+      const dummy = document.createElement('canvas');
+      titleBox = drawTitleOnCanvas(dummy, state.title, { centeredBox: true });
+    }
+    const { pass1, pass2 } = buildFFmpegArgs(vFile, aFile, nullTgt, {
+      hasSourceAudio: state.probedHasAudio,
+      titleImageName: hasTitle ? 'title_overlay.png' : null,
+      titleBox
+    });
     const quoteArg = a => /[\s;()\[\],:'"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a;
     return `ffmpeg ${pass1.map(quoteArg).join(' ')} && ffmpeg ${pass2.map(quoteArg).join(' ')}`;
   }
@@ -2250,7 +3625,7 @@ self.onmessage = async e => {
 
     const inVideoName = 'input' + getExt(state.videoFile.name, '.mp4');
     const inAudioName = state.audioFile ? ('audio_in' + getExt(state.audioFile.name, '.mp3')) : null;
-    const tempFiles = [inVideoName, 'output_1080p.mp4', 'ff2pass-0.log', 'ff2pass-0.log.mbtree'];
+    const tempFiles = [inVideoName, 'title_overlay.png', 'output_1080p.mp4', 'ff2pass-0.log', 'ff2pass-0.log.mbtree'];
     if (inAudioName) tempFiles.push(inAudioName);
 
     try {
@@ -2285,10 +3660,24 @@ self.onmessage = async e => {
       }
       state.probedHasAudio = /Stream\s+#\d+:\d+[^\n]*?:\s*Audio:/i.test(probeText);
 
+      let titleImageName = null;
+      let titleBox = null;
+      if (state.title.enabled && (state.title.text || '').trim()) {
+        $('expStage').textContent = 'Renderizando capa del título (1920×1080)...';
+        const tPng = await buildTitleOverlayPng();
+        if (tPng) {
+          titleImageName = 'title_overlay.png';
+          titleBox = tPng.box;
+          await workerCall('writeFile', { name: titleImageName, data: tPng.buffer }, [tPng.buffer]);
+        }
+      }
+
       const effectiveFps = getEffectiveFps();
       const { pass1, pass2, totalOutDur } = buildFFmpegArgs(inVideoName, inAudioName, '/dev/null', {
         fps: effectiveFps,
-        hasSourceAudio: state.probedHasAudio
+        hasSourceAudio: state.probedHasAudio,
+        titleImageName,
+        titleBox
       });
       state.currentTotalOutDur = totalOutDur;
       updateCommandPreview();
@@ -2448,15 +3837,20 @@ self.onmessage = async e => {
 
   // --- BOOT (OFFLINE-FIRST, ANTI-BLOCKING) ---
   function bootApp() {
+    fitStageFrame();
+    populateTitleStudioControls();
+    bindTitleInputs();
     const localData = loadLocalSync();
     if (localData) {
       applyProjectData(localData, { keepLiveVideoIfMatches: false });
     } else {
       syncInputsFromState();
+      syncTitleInputs();
       updateFpsLabel();
       updateControlStates();
       renderFreezeList();
       updateTimelineUI();
+      refreshTitlePreview();
       updateCommandPreview();
     }
     updateNetworkUI();
