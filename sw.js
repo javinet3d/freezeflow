@@ -1,5 +1,5 @@
 /* FreezeFlow Service Worker */
-const CACHE_NAME = 'freezeflow-v1.1.0';
+const CACHE_NAME = 'freezeflow-v1.2.0';
 const REQUIRED_ASSETS = ['./index.html', './manifest.json'];
 const OPTIONAL_ASSETS = ['./icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 

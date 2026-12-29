@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#0f1115">
-<meta name="description" content="FreezeFlow Studio: crea vídeos de poses congeladas con cámara rápida, recorte visual, fundidos a negro, proyectos JSON y exportación 1080p VBR 2 pases.">
+<meta name="description" content="FreezeFlow Studio: crea vídeos de poses congeladas con cámara rápida, recorte visual, ajuste fotograma a fotograma, fundidos a negro, proyectos JSON y exportación 1080p VBR 2 pases.">
 <title>FreezeFlow Studio</title>
 <link rel="manifest" href="./manifest.json">
 <link rel="apple-touch-icon" href="./icon-192.png">
@@ -34,7 +34,7 @@
 
   .app {
     display: grid;
-    grid-template-rows: 48px minmax(150px, 34dvh) 92px 1fr;
+    grid-template-rows: 48px minmax(150px, 34dvh) 94px 1fr;
     height: 100dvh; width: 100%; max-width: 100vw; overflow: hidden;
   }
 
@@ -74,6 +74,12 @@
   button.warn { background: rgba(245,158,11,.15); border-color: var(--freeze); color: var(--freeze); }
   button.danger { background: rgba(239,68,68,.15); border-color: var(--danger); color: #fca5a5; }
   button.ghost { background: transparent; border-color: var(--border); color: var(--muted); }
+  button.step-btn {
+    background: #141923; border-color: #334155; color: #e2e8f0;
+    font-variant-numeric: tabular-nums; font-weight: 700;
+    padding: 4px 6px; font-size: 11px; min-width: 31px; height: 28px;
+  }
+  button.step-btn:hover { border-color: var(--freeze); color: #fde68a; }
   button:disabled, .file-btn.disabled { opacity: .42; pointer-events: none; }
   .file-btn.loaded { border-color: var(--accent-2); background: rgba(6,182,212,.12); }
   input[type="file"] { display: none; }
@@ -93,12 +99,12 @@
     display: flex; justify-content: space-between; align-items: center; gap: 6px; pointer-events: none;
   }
   .pill {
-    background: rgba(12,14,18,.80); backdrop-filter: blur(4px);
+    background: rgba(12,14,18,.82); backdrop-filter: blur(4px);
     padding: 3px 8px; border-radius: 99px; font-size: 11px; font-variant-numeric: tabular-nums;
-    border: 1px solid rgba(255,255,255,.14); color: var(--text);
+    border: 1px solid rgba(255,255,255,.15); color: var(--text);
   }
-  .pill.frozen { background: rgba(245,158,11,.92); color: #000; font-weight: 700; border-color: #fbbf24; }
-  .pill.motion { background: rgba(59,130,246,.86); color: #fff; font-weight: 700; }
+  .pill.frozen { background: rgba(245,158,11,.94); color: #000; font-weight: 700; border-color: #fbbf24; }
+  .pill.motion { background: rgba(59,130,246,.88); color: #fff; font-weight: 700; }
   .empty-hint {
     position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 8px; padding: 14px; text-align: center;
@@ -121,10 +127,10 @@
     min-width: 0;
   }
   .tl-controls {
-    display: flex; align-items: center; justify-content: space-between; gap: 5px; min-width: 0;
+    display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0;
   }
-  .tl-group { display: flex; gap: 4px; align-items: center; min-width: 0; }
-  .tl-group button { padding: 5px 8px; font-size: 11.5px; height: 29px; }
+  .tl-group { display: flex; gap: 3px; align-items: center; min-width: 0; }
+  .tl-group button { padding: 4px 7px; font-size: 11.5px; height: 29px; }
   .tl-track {
     position: relative; height: 30px; background: #0b0d11; border-radius: 6px;
     border: 1px solid var(--border); touch-action: none; cursor: pointer; overflow: visible;
@@ -151,6 +157,9 @@
     position: absolute; top: 1px; bottom: 1px; width: 5px; margin-left: -2.5px;
     background: var(--freeze); border-radius: 2px; z-index: 3; cursor: pointer;
     box-shadow: 0 0 4px rgba(245,158,11,.7);
+  }
+  .tl-marker.selected {
+    background: #fef08a; box-shadow: 0 0 0 2px var(--freeze), 0 0 8px #fef08a; z-index: 4;
   }
   .tl-playhead {
     position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: #fff;
@@ -212,6 +221,10 @@
   .freeze-item {
     background: var(--card); border: 1px solid var(--border); border-radius: 9px;
     padding: 8px; margin-bottom: 7px; display: flex; flex-direction: column; gap: 6px;
+    transition: border-color .15s, background .15s;
+  }
+  .freeze-item.selected {
+    border-color: var(--freeze); background: rgba(245,158,11,.07);
   }
   .freeze-top {
     display: flex; align-items: center; gap: 6px;
@@ -219,9 +232,22 @@
   .freeze-time {
     font-weight: 700; color: var(--freeze); font-variant-numeric: tabular-nums;
     cursor: pointer; padding: 4px 7px; background: rgba(245,158,11,.13);
-    border: 1px solid rgba(245,158,11,.35); border-radius: 6px; white-space: nowrap; font-size: 12px;
+    border: 1px solid rgba(245,158,11,.35); border-radius: 6px; white-space: nowrap; font-size: 11.5px;
   }
   .freeze-label { flex: 1; min-width: 0; }
+  .freeze-nudge {
+    display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+    padding: 4px 6px; background: rgba(11,13,17,.55); border-radius: 6px;
+    border: 1px solid rgba(255,255,255,.06);
+  }
+  .freeze-nudge-lbl {
+    font-size: 10px; color: var(--muted); margin-right: 2px; font-weight: 600;
+  }
+  .freeze-nudge .step-btn { height: 26px; min-width: 34px; padding: 2px 6px; font-size: 11px; }
+  .freeze-nudge .snap-btn {
+    margin-left: auto; height: 26px; padding: 2px 7px; font-size: 11px;
+    background: rgba(6,182,212,.14); border-color: rgba(6,182,212,.45); color: #67e8f9;
+  }
   .freeze-params {
     display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
   }
@@ -247,6 +273,8 @@
   .warn-note.show { display: block; }
   .bar-bg { height: 12px; background: #0b0d11; border-radius: 99px; overflow: hidden; margin: 8px 0; border: 1px solid var(--border); }
   .bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .2s; }
+  .bar-fill.error { background: var(--danger); }
+  .bar-fill.done { background: var(--ok); }
   .log-line {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; color: var(--muted);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -307,12 +335,13 @@
   .sw-warn { color: var(--freeze); font-weight: 600; display: none; }
   .sw-warn.show { display: inline; }
 
-  @media (max-width: 390px) {
+  @media (max-width: 430px) {
     .brand-txt { font-size: 13px; }
-    .tl-group button { padding: 5px 6px; font-size: 11px; }
+    .hide-xs { display: none !important; }
+    .tl-group button { padding: 4px 6px; font-size: 11px; }
   }
   @media (min-width: 720px) {
-    .app { grid-template-rows: 48px minmax(220px, 40dvh) 92px 1fr; }
+    .app { grid-template-rows: 48px minmax(220px, 40dvh) 94px 1fr; }
     .tab-pane { padding: 12px 16px; }
   }
 </style>
@@ -354,12 +383,12 @@
     <video id="vid" playsinline preload="metadata"></video>
     <div class="fade-overlay" id="fadeOverlay"></div>
     <div class="stage-hud">
-      <div class="pill" id="hudTime">00:00.00 / 00:00.00</div>
+      <div class="pill" id="hudTime">00:00.000 / 00:00.000</div>
       <div class="pill" id="hudStatus">Listo</div>
     </div>
     <div class="empty-hint" id="emptyHint">
       <b>Carga una toma de vídeo o abre un proyecto .json</b>
-      <span>Marca en qué momentos se congela la pose del grupo, acelera los cambios de sitio y exporta en 1080p VBR 2 pases.</span>
+      <span>Marca en qué fotograma exacto se congela cada pose, acelera los cambios de sitio y exporta en 1080p VBR 2 pases.</span>
       <div class="empty-actions">
         <label class="file-btn" style="background:var(--accent); border-color:var(--accent); color:#fff;">
           📹 Elegir vídeo
@@ -384,12 +413,14 @@
   <div class="timeline-wrap">
     <div class="tl-controls">
       <div class="tl-group">
-        <button id="btnStepBack" title="Retroceder 1 fotograma" disabled>⏮</button>
-        <button id="btnPlayRaw" title="Reproducir toma original" disabled>▶ Orig</button>
+        <button class="step-btn hide-xs" id="btnStepBack5" title="Retroceder 5 fotogramas (Mayús + ←)" disabled>−5f</button>
+        <button class="step-btn" id="btnStepBack" title="Retroceder 1 fotograma (←)" disabled>−1f</button>
+        <button id="btnPlayRaw" title="Reproducir toma original (Espacio)" disabled>▶ Orig</button>
         <button id="btnPlayPreview" class="primary" title="Previsualizar montaje final" disabled>▶ Previa</button>
-        <button id="btnStepFwd" title="Avanzar 1 fotograma" disabled>⏭</button>
+        <button class="step-btn" id="btnStepFwd" title="Avanzar 1 fotograma (→)" disabled>+1f</button>
+        <button class="step-btn hide-xs" id="btnStepFwd5" title="Avanzar 5 fotogramas (Mayús + →)" disabled>+5f</button>
       </div>
-      <button id="btnAddFreeze" class="warn" title="Congelar el fotograma actual" disabled>❄ +Congelar</button>
+      <button id="btnAddFreeze" class="warn" title="Congelar el fotograma actual (F)" disabled>❄ +Congelar</button>
     </div>
     <div class="tl-track" id="tlTrack">
       <div class="tl-active" id="tlActive">
@@ -457,6 +488,21 @@
         </div>
       </div>
 
+      <div class="field" style="margin-bottom:8px;">
+        <label>FPS (paso por fotograma y exportación) <span id="fpsDetectedTxt" style="color:var(--accent-2);">Detectado: ~30 fps</span></label>
+        <select id="fpsOverride">
+          <option value="auto">Automático (respetar FPS original del vídeo)</option>
+          <option value="23.976">23.976 fps</option>
+          <option value="24">24 fps</option>
+          <option value="25">25 fps</option>
+          <option value="29.97">29.97 fps</option>
+          <option value="30">30 fps</option>
+          <option value="50">50 fps</option>
+          <option value="59.94">59.94 fps</option>
+          <option value="60">60 fps</option>
+        </select>
+      </div>
+
       <div class="card">
         <div class="card-title">Audio <span id="audioName" style="text-transform:none; font-weight:500; color:var(--text);">Ninguno</span></div>
         <div class="grid-2" style="margin-bottom:6px;">
@@ -484,7 +530,7 @@
       <div class="card">
         <div class="card-title">Proyecto y copia local (.json)</div>
         <div style="font-size:11px; color:var(--muted); margin-bottom:7px; line-height:1.4;">
-          El proyecto guarda recortes, puntos congelados, etiquetas, velocidades, fundidos y nombres de archivo. Se autoguarda en local y puedes exportarlo o abrirlo como JSON.
+          Guarda recortes, puntos congelados, etiquetas, velocidades, fundidos, FPS y nombres de archivo. Se autoguarda en local y puedes exportarlo o abrirlo como JSON.
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           <button class="cyan" id="btnSaveJson">💾 Guardar proyecto (.json)</button>
@@ -505,12 +551,24 @@
       </div>
       <div class="warn-note" id="exportEnvWarn"></div>
 
-      <div style="display:flex; gap:6px; flex-wrap:wrap;">
-        <button class="primary" id="btnRender" disabled style="flex:1; padding:10px;">🚀 Renderizar MP4 (2 Pases)</button>
-        <button class="danger" id="btnCancelRender" style="display:none; padding:10px;">✕ Cancelar</button>
+      <div class="grid-2" style="margin-bottom:8px; align-items:end;">
+        <div class="field" style="padding:6px 8px;">
+          <label>Preset x264 (velocidad WASM)</label>
+          <select id="x264Preset">
+            <option value="veryfast">Veryfast (más rápido en móvil)</option>
+            <option value="faster">Faster (equilibrado rápido)</option>
+            <option value="fast" selected>Fast (recomendado)</option>
+            <option value="medium">Medium (más lento, +calidad)</option>
+            <option value="slow">Slow (PC / muy lento en WASM)</option>
+          </select>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button class="primary" id="btnRender" disabled style="flex:1; height:40px;">🚀 Renderizar MP4 (2 Pases)</button>
+          <button class="danger" id="btnCancelRender" style="display:none; height:40px;">✕</button>
+        </div>
       </div>
 
-      <div class="card" style="margin-top:8px;">
+      <div class="card">
         <div style="display:flex; justify-content:space-between; font-weight:600; font-size:12px;">
           <span id="expStage">Esperando inicio...</span>
           <span id="expPct" style="font-variant-numeric:tabular-nums;">0%</span>
@@ -555,21 +613,22 @@
       <ol>
         <li>Pulsa <b>📹</b> y elige tu toma de vídeo (y <b>🎵</b> si quieres reemplazar la música).</li>
         <li>Arrastra los tiradores <b>azul (IN)</b> y <b>cian (OUT)</b> en la línea de tiempo para recortar el inicio y el final.</li>
-        <li>Desplázate hasta cada pose (puedes afinar fotograma a fotograma con <b>⏮ / ⏭</b>) y pulsa <b>❄ +Congelar</b>.</li>
-        <li>En <b>Congelados</b>, define la duración de cada foto congelada, una etiqueta opcional y la velocidad del tramo siguiente (o déjalo vacío para usar los valores globales).</li>
-        <li>Usa <b>💾 / 📂</b> para <b>guardar o abrir el proyecto en JSON</b>. El JSON recuerda todos tus cortes, poses y ajustes (no incrusta el vídeo gigante; al reabrir solo tendrás que volver a vincularlo).</li>
-        <li>Pulsa <b>▶ Previa</b> para revisar el resultado y ve a <b>Exportar 1080p</b> para renderizar con H.264 VBR 2 pases o copiar el comando nativo para PC/Termux.</li>
+        <li>Muévete con la línea de tiempo o con los botones <b>−5f / −1f / +1f / +5f</b> (también flechas <b>← / →</b> en PC) y pulsa <b>❄ +Congelar</b>.</li>
+        <li>En <b>Congelados</b>, cada pose tiene sus propios botones <b>−5f / −1f / +1f / +5f</b> para ajustar en vivo la foto fija fotograma a fotograma, además de <b>⌖ Aquí</b> para moverla al cabezal actual, etiqueta, duración y velocidad del tramo siguiente.</li>
+        <li>Usa <b>💾 / 📂</b> para <b>guardar o abrir el proyecto en JSON</b>. El JSON recuerda cortes, poses, etiquetas, FPS y ajustes (al reabrir solo hay que revincular el vídeo).</li>
+        <li>En <b>Ajustes</b> puedes fijar manualmente el FPS si tu cámara graba a 25/30/50/60 fps para que el avance frame a frame sea exacto desde el primer segundo.</li>
+        <li>Ve a <b>Exportar 1080p</b> para renderizar MP4 con H.264 VBR 2 pases o copiar el comando nativo para PC/Termux.</li>
       </ol>
-      <h4>Instalar como app (Chrome / Android)</h4>
-      <p>Si no aparece el botón <b>Instalar</b> en la barra superior, pulsa el menú <b>⋮</b> de Chrome y selecciona <b>Instalar aplicación</b> o <b>Añadir a pantalla de inicio</b>. La interfaz y tus proyectos JSON funcionan completamente sin conexión.</p>
-      <h4>Notas sobre exportación MP4</h4>
+      <h4>Novedades v1.2.0</h4>
       <ul>
-        <li>El motor <b>FFmpeg.wasm</b> (~31 MB) solo se descarga bajo demanda al pulsar <b>Renderizar MP4</b> (requiere conexión la primera vez y abrir la app sobre HTTPS o <code>localhost</code>, no desde <code>file:///</code>).</li>
-        <li>En archivos muy largos en móvil, la batería del sistema podría limitar WebAssembly con la pantalla apagada; tienes disponible el botón <b>Copiar comando FFmpeg</b> para lanzarlo en Termux o PC con exactamente los mismos parámetros.</li>
+        <li><b>Motor FFmpeg Worker directo:</b> corrige el error <code>failed to import ffmpeg-core.js</code> cargando <code>@ffmpeg/core@0.12.6</code> en un Web Worker clásico propio (sin conflicto con module workers) y reduce el consumo de memoria procesando cada tramo por separado.</li>
+        <li><b>Botones frame a frame:</b> controles <code>−5f / −1f / +1f / +5f</code> en la barra de línea de tiempo y dentro de cada tarjeta de pose congelada, con contador en milisegundos y número de fotograma.</li>
       </ul>
+      <h4>Instalar como app (Chrome / Android)</h4>
+      <p>Si no aparece el botón <b>Instalar</b>, abre el menú <b>⋮</b> de Chrome y elige <b>Instalar aplicación</b> o <b>Añadir a pantalla de inicio</b>. La app y tus proyectos JSON funcionan sin conexión.</p>
     </div>
     <div class="modal-foot">
-      <div>Versión de la PWA: <b id="verText">1.1.0</b> · Última versión: <b id="dateText">28/12/2026</b></div>
+      <div>Versión de la PWA: <b id="verText">1.2.0</b> · Última versión: <b id="dateText">29/12/2026</b></div>
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
         <span>Service Worker activo: <b id="swCacheText">comprobando...</b> <span class="sw-warn" id="swMismatchWarn">(⚠ no coincide con APP_VERSION)</span></span>
         <button id="btnCheckUpdate" style="padding:3px 8px; font-size:11px;">Buscar actualización</button>
@@ -587,13 +646,13 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.1.0';
-  const APP_DATE = '28/12/2026';
+  const APP_VERSION = '1.2.0';
+  const APP_DATE = '29/12/2026';
   const EXPECTED_CACHE = 'freezeflow-v' + APP_VERSION;
   const LS_KEY = 'freezeflow_project_v1';
   const IDB_NAME = 'freezeflow-db';
   const IDB_STORE = 'kv';
-  const SCHEMA_VERSION = 1;
+  const SCHEMA_VERSION = 2;
 
   const $ = id => document.getElementById(id);
 
@@ -614,8 +673,13 @@
     fadeOutDur: 1.0,
     audioOffset: 0,
     noExternalAudioMode: 'keep',
+    fpsOverride: 'auto',
+    x264Preset: 'fast',
     freezes: [], // { id, time, dur: null|number, speedAfter: null|number, label: string }
+    selectedFreezeId: null,
     detectedFps: 30,
+    probedFps: null,
+    probedHasAudio: true,
     previewing: false,
     rafId: null,
     wakeLock: null,
@@ -624,8 +688,11 @@
     swReg: null,
     rendering: false,
     renderAborted: false,
-    ffmpeg: null,
-    ffmpegLoaded: false,
+    worker: null,
+    workerReady: false,
+    workerReqId: 0,
+    workerPending: new Map(),
+    probeLogs: null,
     currentPass: 1,
     currentTotalOutDur: 1,
     logLines: [],
@@ -659,10 +726,36 @@
     return `${String(m).padStart(2, '0')}:${sec}`;
   }
 
+  function fmtMs(s) {
+    const val = Math.max(0, Number.isFinite(s) ? s : 0);
+    const m = Math.floor(val / 60);
+    const sec = (val % 60).toFixed(3).padStart(6, '0');
+    return `${String(m).padStart(2, '0')}:${sec}`;
+  }
+
+  function getEffectiveFps() {
+    if (state.fpsOverride && state.fpsOverride !== 'auto') {
+      const ov = parseFloat(state.fpsOverride);
+      if (Number.isFinite(ov) && ov >= 5 && ov <= 125) return ov;
+    }
+    if (state.probedFps && state.probedFps >= 5 && state.probedFps <= 125) return state.probedFps;
+    if (state.detectedFps && state.detectedFps >= 5 && state.detectedFps <= 125) return state.detectedFps;
+    return 30;
+  }
+
+  function frameIndexOf(t) {
+    return Math.round(Math.max(0, Number.isFinite(t) ? t : 0) * getEffectiveFps());
+  }
+
   function fmtBytes(bytes) {
     if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
     if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
     return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  function getExt(filename, fallback) {
+    const m = String(filename || '').match(/\.([a-z0-9]{2,5})$/i);
+    return m ? '.' + m[1].toLowerCase() : fallback;
   }
 
   function slugify(str) {
@@ -686,7 +779,14 @@
     return parseInt(m[1], 10) * 3600 + parseInt(m[2], 10) * 60 + parseFloat(m[3]);
   }
 
-  // Tiny valid silent 1-second mono 8kHz PCM WAV Data URI for Android background keep-alive
+  function setProgressBar(pct, mode = 'normal') {
+    const clamped = clamp(Math.round(pct), 0, 100);
+    const bar = $('expBar');
+    bar.style.width = clamped + '%';
+    bar.className = 'bar-fill' + (mode === 'error' ? ' error' : mode === 'done' ? ' done' : '');
+    $('expPct').textContent = clamped + '%';
+  }
+
   function buildSilentWavDataUri() {
     const sampleRate = 8000;
     const numSamples = sampleRate;
@@ -702,6 +802,16 @@
     let bin = '';
     for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
     return 'data:audio/wav;base64,' + btoa(bin);
+  }
+
+  function updateFpsLabel() {
+    const fps = getEffectiveFps();
+    const src = state.fpsOverride !== 'auto'
+      ? `Manual: ${fps} fps`
+      : state.probedFps
+        ? `Exacto (FFmpeg): ${state.probedFps} fps`
+        : `Estimado: ~${state.detectedFps} fps`;
+    $('fpsDetectedTxt').textContent = src;
   }
 
   // --- PROJECT SERIALIZATION & LOCAL PERSISTENCE ---
@@ -723,7 +833,9 @@
         fadeInDur: state.fadeInDur,
         fadeOutDur: state.fadeOutDur,
         audioOffset: state.audioOffset,
-        noExternalAudioMode: state.noExternalAudioMode
+        noExternalAudioMode: state.noExternalAudioMode,
+        fpsOverride: state.fpsOverride,
+        x264Preset: state.x264Preset
       },
       freezes: state.freezes.map(f => ({
         id: String(f.id),
@@ -758,6 +870,8 @@
     state.fadeOutDur = clamp(parseFloat(s.fadeOutDur) || 1.0, 0.05, 15);
     state.audioOffset = Math.max(0, parseFloat(s.audioOffset) || 0);
     state.noExternalAudioMode = s.noExternalAudioMode === 'mute' ? 'mute' : 'keep';
+    state.fpsOverride = typeof s.fpsOverride === 'string' && ['auto','23.976','24','25','29.97','30','50','59.94','60'].includes(s.fpsOverride) ? s.fpsOverride : 'auto';
+    state.x264Preset = typeof s.x264Preset === 'string' && ['veryfast','faster','fast','medium','slow'].includes(s.x264Preset) ? s.x264Preset : 'fast';
 
     state.sourceVideoMeta = data.sourceVideoMeta && typeof data.sourceVideoMeta === 'object' ? {
       name: String(data.sourceVideoMeta.name || ''),
@@ -774,7 +888,6 @@
       type: String(data.sourceAudioMeta.type || '')
     } : null;
 
-    // Preserve currently attached video if it matches or use saved virtual duration
     if (options.keepLiveVideoIfMatches && state.videoFile && vid.duration > 0) {
       state.duration = vid.duration;
     } else if (state.sourceVideoMeta?.duration > 0) {
@@ -803,7 +916,12 @@
       }))
       .sort((a, b) => a.time - b.time);
 
+    if (!state.freezes.some(f => f.id === state.selectedFreezeId)) {
+      state.selectedFreezeId = state.freezes[0]?.id || null;
+    }
+
     syncInputsFromState();
+    updateFpsLabel();
     updateControlStates();
     renderFreezeList();
     updateTimelineUI();
@@ -894,7 +1012,6 @@
       }
 
       stopPreview();
-      // If current video doesn't match expected video in JSON, detach it cleanly to avoid mismatched markers
       const matchLive = Boolean(
         state.videoFile &&
         parsed.sourceVideoMeta?.name &&
@@ -906,6 +1023,7 @@
         vid.removeAttribute('src');
         vid.load();
         state.videoFile = null;
+        state.probedFps = null;
       }
       const matchAudio = Boolean(
         state.audioFile &&
@@ -937,6 +1055,8 @@
     $('outInput').value = state.trimOut.toFixed(2);
     $('audioOffset').value = state.audioOffset;
     $('noExternalAudioMode').value = state.noExternalAudioMode;
+    $('fpsOverride').value = state.fpsOverride;
+    $('x264Preset').value = state.x264Preset;
   }
 
   function updateControlStates() {
@@ -953,10 +1073,9 @@
       $('relinkText').textContent = `Proyecto cargado · Falta vincular «${vName}»${aHint}`;
     }
 
-    $('btnPlayRaw').disabled = !hasVideo;
-    $('btnPlayPreview').disabled = !hasVideo;
-    $('btnStepBack').disabled = !hasVideo;
-    $('btnStepFwd').disabled = !hasVideo;
+    ['btnPlayRaw','btnPlayPreview','btnStepBack','btnStepFwd','btnStepBack5','btnStepFwd5'].forEach(id => {
+      $(id).disabled = !hasVideo;
+    });
     $('btnAddFreeze').disabled = !hasTimeline;
     $('btnRender').disabled = !hasVideo || state.rendering;
     $('btnCopyCmd').disabled = !hasTimeline;
@@ -982,7 +1101,7 @@
     if (location.protocol === 'file:') {
       msgs.push('Estás abriendo el archivo desde file:///. Para ejecutar FFmpeg.wasm en el navegador ábrelo vía HTTPS (GitHub Pages) o servidor local (localhost); mientras tanto puedes usar "Copiar comando FFmpeg".');
     }
-    if (!navigator.onLine && !state.ffmpegLoaded) {
+    if (!navigator.onLine && !state.workerReady) {
       msgs.push('Sin conexión: la primera descarga del motor FFmpeg.wasm (~31 MB) requiere red. Puedes editar, guardar JSON y copiar el comando FFmpeg offline.');
     }
     if (msgs.length) {
@@ -1016,6 +1135,8 @@
 
     if (vid.src && vid.src.startsWith('blob:')) URL.revokeObjectURL(vid.src);
     state.videoFile = file;
+    state.probedFps = null;
+    state.probedHasAudio = true;
     state._preserveOnLoad = preserve;
     vid.src = URL.createObjectURL(file);
     vid.load();
@@ -1047,11 +1168,13 @@
       state.trimIn = 0;
       state.trimOut = state.duration;
       state.freezes = [];
+      state.selectedFreezeId = null;
     }
     state._preserveOnLoad = false;
 
     detectFpsOnce();
     syncInputsFromState();
+    updateFpsLabel();
     updateControlStates();
     renderFreezeList();
     updateTimelineUI();
@@ -1076,7 +1199,11 @@
         const dt = meta.mediaTime - startMedia;
         if (dt >= 0.4 && count >= 8) {
           const fps = count / dt;
-          if (fps >= 12 && fps <= 125) state.detectedFps = Math.round(fps * 100) / 100;
+          if (fps >= 12 && fps <= 125) {
+            state.detectedFps = Math.round(fps * 100) / 100;
+            updateFpsLabel();
+            updateTimelineUI();
+          }
           return;
         }
       }
@@ -1100,7 +1227,6 @@
     showToast(`Audio cargado: ${file.name}`, 'ok');
   }
 
-  // Bind all file inputs cleanly
   ['videoInput', 'videoInputHero', 'videoInputRelink'].forEach(id => {
     $(id).addEventListener('change', e => { loadVideoFile(e.target.files[0]); e.target.value = ''; });
   });
@@ -1140,9 +1266,13 @@
     state.fadeOutDur = 1.0;
     state.audioOffset = 0;
     state.noExternalAudioMode = 'keep';
+    state.fpsOverride = 'auto';
+    state.x264Preset = 'fast';
     state.freezes = [];
+    state.selectedFreezeId = null;
     if (!state.videoFile) state.sourceVideoMeta = null;
     syncInputsFromState();
+    updateFpsLabel();
     updateControlStates();
     renderFreezeList();
     updateTimelineUI();
@@ -1166,8 +1296,8 @@
 
   // --- SETTINGS INPUT LISTENERS ---
   const bindSetting = (id, fn) => {
-    $(id).addEventListener('input', () => { fn(); updateTimelineUI(); updateCommandPreview(); saveLocal(); });
-    $(id).addEventListener('change', () => { fn(); updateTimelineUI(); updateCommandPreview(); saveLocal(); });
+    $(id).addEventListener('input', () => { fn(); updateFpsLabel(); updateTimelineUI(); updateCommandPreview(); saveLocal(); });
+    $(id).addEventListener('change', () => { fn(); updateFpsLabel(); updateTimelineUI(); updateCommandPreview(); saveLocal(); });
   };
   bindSetting('projectName', () => { state.projectName = $('projectName').value; });
   bindSetting('globalFreezeDur', () => { state.globalFreezeDur = clamp(parseFloat($('globalFreezeDur').value) || 1.5, 0.1, 30); });
@@ -1177,6 +1307,8 @@
   bindSetting('fadeOutDur', () => { state.fadeOutDur = clamp(parseFloat($('fadeOutDur').value) || 1.0, 0.05, 15); });
   bindSetting('audioOffset', () => { state.audioOffset = Math.max(0, parseFloat($('audioOffset').value) || 0); });
   bindSetting('noExternalAudioMode', () => { state.noExternalAudioMode = $('noExternalAudioMode').value === 'mute' ? 'mute' : 'keep'; });
+  bindSetting('fpsOverride', () => { state.fpsOverride = $('fpsOverride').value || 'auto'; });
+  bindSetting('x264Preset', () => { state.x264Preset = $('x264Preset').value || 'fast'; });
 
   $('inInput').addEventListener('change', () => {
     if (!state.duration) return;
@@ -1207,7 +1339,7 @@
 
   // --- TIMELINE SCRUB & HANDLES ---
   const track = $('tlTrack');
-  let dragMode = null; // 'playhead' | 'in' | 'out'
+  let dragMode = null;
 
   function clientXToTime(clientX) {
     const rect = track.getBoundingClientRect();
@@ -1255,36 +1387,82 @@
   window.addEventListener('pointercancel', endDrag);
 
   vid.addEventListener('timeupdate', () => { if (!state.previewing) updateTimelineUI(); });
+  vid.addEventListener('seeked', () => { if (!state.previewing) updateTimelineUI(); });
 
-  // Frame step controls
-  $('btnStepBack').addEventListener('click', () => {
-    if (!state.videoFile) return;
+  // Frame-by-frame stepping on timeline
+  function stepPlayheadFrames(deltaFrames) {
+    if (!state.videoFile || !state.duration) return;
     stopPreview();
-    vid.currentTime = Math.max(0, vid.currentTime - 1 / (state.detectedFps || 30));
+    const fps = getEffectiveFps();
+    const nextT = clamp(vid.currentTime + deltaFrames / fps, 0, state.duration);
+    vid.currentTime = nextT;
     updateTimelineUI();
-  });
-  $('btnStepFwd').addEventListener('click', () => {
-    if (!state.videoFile) return;
-    stopPreview();
-    vid.currentTime = Math.min(state.duration, vid.currentTime + 1 / (state.detectedFps || 30));
-    updateTimelineUI();
+  }
+
+  $('btnStepBack5').addEventListener('click', () => stepPlayheadFrames(-5));
+  $('btnStepBack').addEventListener('click', () => stepPlayheadFrames(-1));
+  $('btnStepFwd').addEventListener('click', () => stepPlayheadFrames(1));
+  $('btnStepFwd5').addEventListener('click', () => stepPlayheadFrames(5));
+
+  // Keyboard shortcuts (desktop)
+  window.addEventListener('keydown', e => {
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if ($('helpModal').classList.contains('open')) {
+      if (e.key === 'Escape') closeHelp();
+      return;
+    }
+    if (!state.videoFile || !state.duration) return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); stepPlayheadFrames(e.shiftKey ? -5 : -1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); stepPlayheadFrames(e.shiftKey ? 5 : 1); }
+    else if (e.key === ' ') { e.preventDefault(); $('btnPlayRaw').click(); }
+    else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); $('btnAddFreeze').click(); }
   });
 
   // --- FREEZE LIST ---
-  $('btnAddFreeze').addEventListener('click', () => {
+  function addFreezeAtCurrent() {
     if (!state.duration) return;
     stopPreview();
     const cur = state.videoFile ? vid.currentTime : (state.trimIn + state.trimOut) / 2;
     const t = clamp(cur, state.trimIn + 0.03, Math.max(state.trimIn + 0.03, state.trimOut - 0.05));
     const num = state.freezes.length + 1;
-    state.freezes.push({ id: String(Date.now()) + '-' + Math.floor(Math.random() * 999), time: t, dur: null, speedAfter: null, label: `Pose ${num}` });
+    const id = String(Date.now()) + '-' + Math.floor(Math.random() * 999);
+    state.freezes.push({ id, time: t, dur: null, speedAfter: null, label: `Pose ${num}` });
     state.freezes.sort((a, b) => a.time - b.time);
+    state.selectedFreezeId = id;
     renderFreezeList();
     updateTimelineUI();
     updateCommandPreview();
     saveLocal();
-    showToast(`Congelado añadido en ${fmt(t)}`, 'ok');
-  });
+    showToast(`Congelado en ${fmtMs(t)} (f${frameIndexOf(t)})`, 'ok');
+  }
+  $('btnAddFreeze').addEventListener('click', addFreezeAtCurrent);
+
+  function nudgeFreezeByFrames(fr, deltaFrames, cardEl) {
+    stopPreview();
+    const fps = getEffectiveFps();
+    const newT = clamp(fr.time + deltaFrames / fps, 0, state.duration || fr.time);
+    fr.time = newT;
+    state.selectedFreezeId = fr.id;
+    if (state.videoFile) vid.currentTime = newT;
+
+    // Update this card in-place so repeated taps stay stable under finger/mouse
+    if (cardEl) {
+      document.querySelectorAll('.freeze-item').forEach(el => el.classList.remove('selected'));
+      cardEl.classList.add('selected');
+      const idx = state.freezes.indexOf(fr);
+      const outOfRange = state.duration > 0 && (fr.time <= state.trimIn + 0.02 || fr.time >= state.trimOut - 0.05);
+      cardEl.style.opacity = outOfRange ? '0.6' : '1';
+      const timeBtn = cardEl.querySelector('.freeze-time');
+      if (timeBtn) {
+        timeBtn.textContent = `#${idx + 1} · ${fmtMs(fr.time)} (f${frameIndexOf(fr.time)})${outOfRange ? ' ⚠' : ''}`;
+        timeBtn.title = `Saltar a ${fmtMs(fr.time)}`;
+      }
+    }
+    updateTimelineUI();
+    updateCommandPreview();
+    saveLocal();
+  }
 
   function renderFreezeList() {
     $('freezeCount').textContent = state.freezes.length;
@@ -1296,14 +1474,24 @@
     list.innerHTML = '';
     state.freezes.forEach((fr, idx) => {
       const outOfRange = state.duration > 0 && (fr.time <= state.trimIn + 0.02 || fr.time >= state.trimOut - 0.05);
+      const isSel = fr.id === state.selectedFreezeId;
       const el = document.createElement('div');
-      el.className = 'freeze-item';
-      if (outOfRange) el.style.opacity = '0.55';
+      el.className = 'freeze-item' + (isSel ? ' selected' : '');
+      el.dataset.id = fr.id;
+      if (outOfRange) el.style.opacity = '0.6';
       el.innerHTML = `
         <div class="freeze-top">
-          <button type="button" class="freeze-time" title="Saltar a ${fmt(fr.time)}">#${idx + 1} · ${fmt(fr.time)}${outOfRange ? ' ⚠' : ''}</button>
+          <button type="button" class="freeze-time" title="Saltar a ${fmtMs(fr.time)}">#${idx + 1} · ${fmtMs(fr.time)} (f${frameIndexOf(fr.time)})${outOfRange ? ' ⚠' : ''}</button>
           <input type="text" class="freeze-label" placeholder="Etiqueta (ej: Salto)" value="${escHtml(fr.label || '')}">
           <button type="button" class="danger" style="padding:5px 8px;" title="Eliminar punto">✕</button>
+        </div>
+        <div class="freeze-nudge">
+          <span class="freeze-nudge-lbl">Foto fija:</span>
+          <button type="button" class="step-btn" data-d="-5" title="Retroceder 5 frames esta pose">−5f</button>
+          <button type="button" class="step-btn" data-d="-1" title="Retroceder 1 frame esta pose">−1f</button>
+          <button type="button" class="step-btn" data-d="1" title="Avanzar 1 frame esta pose">+1f</button>
+          <button type="button" class="step-btn" data-d="5" title="Avanzar 5 frames esta pose">+5f</button>
+          <button type="button" class="snap-btn" title="Mover esta pose al fotograma actual del reproductor">⌖ Aquí</button>
         </div>
         <div class="freeze-params">
           <div class="mini-in">
@@ -1316,11 +1504,35 @@
           </div>
         </div>
       `;
+
       el.querySelector('.freeze-time').addEventListener('click', () => {
         stopPreview();
+        state.selectedFreezeId = fr.id;
+        document.querySelectorAll('.freeze-item').forEach(x => x.classList.remove('selected'));
+        el.classList.add('selected');
         if (state.videoFile) vid.currentTime = fr.time;
         updateTimelineUI();
       });
+
+      el.querySelectorAll('.freeze-nudge .step-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          nudgeFreezeByFrames(fr, parseInt(btn.dataset.d, 10), el);
+        });
+      });
+
+      el.querySelector('.snap-btn').addEventListener('click', () => {
+        if (!state.videoFile) { showToast('Carga primero el vídeo para usar "Aquí".', 'err'); return; }
+        stopPreview();
+        fr.time = clamp(vid.currentTime, 0, state.duration);
+        state.selectedFreezeId = fr.id;
+        state.freezes.sort((a, b) => a.time - b.time);
+        renderFreezeList();
+        updateTimelineUI();
+        updateCommandPreview();
+        saveLocal();
+        showToast(`Pose actualizada a ${fmtMs(fr.time)} (f${frameIndexOf(fr.time)})`, 'ok');
+      });
+
       const lblIn = el.querySelector('.freeze-label');
       lblIn.addEventListener('input', e => { fr.label = e.target.value; saveLocal(); });
       const numInputs = el.querySelectorAll('input[type="number"]');
@@ -1334,6 +1546,7 @@
       });
       el.querySelector('.danger').addEventListener('click', () => {
         state.freezes = state.freezes.filter(x => x.id !== fr.id);
+        if (state.selectedFreezeId === fr.id) state.selectedFreezeId = state.freezes[0]?.id || null;
         renderFreezeList(); updateTimelineUI(); updateCommandPreview(); saveLocal();
       });
       list.appendChild(el);
@@ -1414,7 +1627,7 @@
       const pCur = clamp((vid.currentTime / dur) * 100, 0, 100);
       $('tlPlayhead').style.left = pCur + '%';
       if (!state.previewing) {
-        $('hudTime').textContent = `${fmt(vid.currentTime)} / ${fmt(dur)}`;
+        $('hudTime').textContent = `${fmtMs(vid.currentTime)} / ${fmtMs(dur)} · f${frameIndexOf(vid.currentTime)}`;
       }
     }
 
@@ -1422,19 +1635,23 @@
     mWrap.innerHTML = '';
     state.freezes.forEach((fr, idx) => {
       const m = document.createElement('div');
-      m.className = 'tl-marker';
+      m.className = 'tl-marker' + (fr.id === state.selectedFreezeId ? ' selected' : '');
       m.style.left = clamp((fr.time / dur) * 100, 0, 100) + '%';
-      m.title = `#${idx + 1} ${fr.label || ''} (${fmt(fr.time)})`;
+      m.title = `#${idx + 1} ${fr.label || ''} (${fmtMs(fr.time)})`;
       m.addEventListener('pointerdown', e => {
         e.stopPropagation();
         stopPreview();
+        state.selectedFreezeId = fr.id;
         if (state.videoFile) vid.currentTime = fr.time;
+        renderFreezeList();
         updateTimelineUI();
       });
       mWrap.appendChild(m);
     });
 
-    $('tlSummary').textContent = `IN ${fmt(state.trimIn)} · OUT ${fmt(state.trimOut)} · Salida aprox: ${fmt(plan.totalOutDur)} · ${state.freezes.length} poses`;
+    const fps = getEffectiveFps();
+    const fpsTag = Number.isInteger(fps) ? fps : fps.toFixed(2);
+    $('tlSummary').textContent = `IN ${fmt(state.trimIn)} · OUT ${fmt(state.trimOut)} · Salida aprox: ${fmt(plan.totalOutDur)} · ${state.freezes.length} poses · ${fpsTag} fps`;
   }
 
   // --- PLAYBACK & REAL-TIME PREVIEW ---
@@ -1566,14 +1783,21 @@
     }
   });
 
-  // --- FFMPEG FILTER GRAPH & ARGS ---
-  function buildFFmpegArgs(inVideoName, inAudioName, nullTarget = '/dev/null') {
+  // --- FFMPEG FILTER GRAPH (SEGMENT-SEEKED, LOW-MEMORY, EXACT CFR) ---
+  function buildFFmpegArgs(inVideoName, inAudioName, nullTarget = '/dev/null', options = {}) {
     const plan = buildPlan();
     const totalOutDur = Math.max(0.1, plan.totalOutDur);
     const fadeIn = Math.min(state.fadeInDur, totalOutDur * 0.5);
     const fadeOut = Math.min(state.fadeOutDur, totalOutDur * 0.5);
     const fadeOutStart = Math.max(0, totalOutDur - fadeOut);
 
+    const fpsVal = options.fps || getEffectiveFps();
+    const fpsStr = Number.isInteger(fpsVal) ? String(fpsVal) : fpsVal.toFixed(3);
+    const halfFrame = 0.5 / fpsVal;
+    const preset = state.x264Preset || 'fast';
+    const hasSrcAudio = options.hasSourceAudio !== false;
+
+    const vInputs = [];
     const vFilters = [];
     const labels = [];
 
@@ -1581,20 +1805,23 @@
       const lbl = `[v${i}]`;
       labels.push(lbl);
       if (s.type === 'motion') {
+        const segDur = Math.max(0.04, s.end - s.start);
+        vInputs.push('-ss', s.start.toFixed(3), '-t', segDur.toFixed(3), '-i', inVideoName);
         vFilters.push(
-          `[0:v]trim=start=${s.start.toFixed(3)}:end=${s.end.toFixed(3)},` +
-          `setpts=(PTS-STARTPTS)/${s.speed.toFixed(4)},` +
+          `[${i}:v]setpts=(PTS-STARTPTS)/${s.speed.toFixed(4)},` +
+          `fps=${fpsStr},` +
           `scale=1920:1080:force_original_aspect_ratio=decrease,` +
           `pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p${lbl}`
         );
       } else {
-        // Strictly capture 1 frame, scale once, clone for exact freeze duration
+        const seekT = Math.max(0, s.time - halfFrame);
+        vInputs.push('-ss', seekT.toFixed(3), '-t', '1.000', '-i', inVideoName);
         vFilters.push(
-          `[0:v]trim=start=${s.time.toFixed(3)},setpts=PTS-STARTPTS,trim=end_frame=1,` +
+          `[${i}:v]trim=start_frame=0:end_frame=1,setpts=PTS-STARTPTS,` +
           `scale=1920:1080:force_original_aspect_ratio=decrease,` +
           `pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p,` +
-          `tpad=stop_mode=clone:stop_duration=${s.outDur.toFixed(3)},` +
-          `trim=duration=${s.outDur.toFixed(3)},setpts=PTS-STARTPTS${lbl}`
+          `tpad=stop_mode=clone:stop_duration=${(s.outDur + 0.5).toFixed(3)},` +
+          `fps=${fpsStr},trim=duration=${s.outDur.toFixed(3)},setpts=PTS-STARTPTS${lbl}`
         );
       }
     });
@@ -1613,37 +1840,43 @@
     }
 
     const vFilterComplexPass1 = vFilters.join(';');
+    const pass2Inputs = [...vInputs];
     const pass2Filters = [...vFilters];
-    const pass2Inputs = ['-i', inVideoName];
+    const nextIdx = plan.segments.length;
     let audioMapArgs = [];
 
     if (inAudioName) {
       if (state.audioOffset > 0) pass2Inputs.push('-ss', state.audioOffset.toFixed(3));
       pass2Inputs.push('-i', inAudioName);
-      pass2Filters.push(`[1:a]aresample=48000,apad=whole_dur=${totalOutDur.toFixed(3)},atrim=0:${totalOutDur.toFixed(3)},asetpts=PTS-STARTPTS[aout]`);
+      pass2Filters.push(`[${nextIdx}:a]aresample=48000,apad=whole_dur=${totalOutDur.toFixed(3)},atrim=0:${totalOutDur.toFixed(3)},asetpts=PTS-STARTPTS[aout]`);
       audioMapArgs = ['-map', '[aout]', '-c:a', 'aac', '-ar', '48000', '-b:a', '192k'];
     } else if (state.noExternalAudioMode === 'mute') {
       pass2Filters.push(`anullsrc=channel_layout=stereo:sample_rate=48000,atrim=0:${totalOutDur.toFixed(3)}[aout]`);
       audioMapArgs = ['-map', '[aout]', '-c:a', 'aac', '-ar', '48000', '-b:a', '192k'];
-    } else {
-      audioMapArgs = ['-map', '0:a?', '-c:a', 'aac', '-ar', '48000', '-b:a', '192k'];
+    } else if (hasSrcAudio) {
+      pass2Inputs.push('-ss', state.trimIn.toFixed(3), '-i', inVideoName);
+      pass2Filters.push(`[${nextIdx}:a]aresample=48000,apad=whole_dur=${totalOutDur.toFixed(3)},atrim=0:${totalOutDur.toFixed(3)},asetpts=PTS-STARTPTS[aout]`);
+      audioMapArgs = ['-map', '[aout]', '-c:a', 'aac', '-ar', '48000', '-b:a', '192k'];
     }
 
     const vCodecArgs = [
       '-c:v', 'libx264',
+      '-preset', preset,
       '-b:v', '9500k',
       '-maxrate', '40000k',
       '-bufsize', '40000k',
       '-pix_fmt', 'yuv420p',
       '-field_order', 'progressive',
+      '-r', fpsStr,
       '-fps_mode', 'cfr'
     ];
 
     const pass1 = [
-      '-y', '-i', inVideoName,
+      '-y', ...vInputs,
       '-filter_complex', vFilterComplexPass1,
       '-map', '[vout]',
       ...vCodecArgs,
+      '-t', totalOutDur.toFixed(3),
       '-pass', '1',
       '-passlogfile', 'ff2pass',
       '-an',
@@ -1657,9 +1890,9 @@
       '-map', '[vout]',
       ...audioMapArgs,
       ...vCodecArgs,
+      '-t', totalOutDur.toFixed(3),
       '-pass', '2',
       '-passlogfile', 'ff2pass',
-      '-t', totalOutDur.toFixed(3),
       '-movflags', '+faststart',
       'output_1080p.mp4'
     ];
@@ -1672,7 +1905,7 @@
     const nullTgt = platform === 'win' ? 'NUL' : '/dev/null';
     const vFile = state.sourceVideoMeta?.name || 'input.mp4';
     const aFile = state.audioFile ? state.audioFile.name : (state.sourceAudioMeta?.name || null);
-    const { pass1, pass2 } = buildFFmpegArgs(vFile, aFile, nullTgt);
+    const { pass1, pass2 } = buildFFmpegArgs(vFile, aFile, nullTgt, { hasSourceAudio: state.probedHasAudio });
     const quoteArg = a => /[\s;()\[\],:'"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a;
     return `ffmpeg ${pass1.map(quoteArg).join(' ')} && ffmpeg ${pass2.map(quoteArg).join(' ')}`;
   }
@@ -1697,28 +1930,144 @@
     ta.remove();
   }
 
-  // --- DYNAMIC FFMPEG.WASM LOADER (NO STATIC CDN, CORS-SAFE BLOB WORKER) ---
-  function loadExternalScript(url) {
+  // --- CUSTOM CLASSIC WEB WORKER FOR @ffmpeg/core@0.12.6 (NO MODULE-WORKER BUG) ---
+  const FFMPEG_WORKER_SOURCE = `
+'use strict';
+let core = null;
+let hasCustomLogger = false;
+
+function safeMsg(m) {
+  try { return String(m); } catch (_) { return ''; }
+}
+
+async function initCore({ coreBlobURL, esmCoreURL, wasmBinary, wasmBlobURL }) {
+  if (typeof self.createFFmpegCore !== 'function') {
+    let umdErr = null;
+    try {
+      importScripts(coreBlobURL);
+    } catch (e) {
+      umdErr = e;
+    }
+    if (typeof self.createFFmpegCore !== 'function' && esmCoreURL) {
+      try {
+        const mod = await import(esmCoreURL);
+        if (mod && typeof mod.default === 'function') {
+          self.createFFmpegCore = mod.default;
+        }
+      } catch (e2) {
+        throw new Error(
+          'No se pudo cargar createFFmpegCore (UMD: ' + safeMsg(umdErr && umdErr.message ? umdErr.message : 'global no definido') +
+          ' | ESM: ' + safeMsg(e2 && e2.message ? e2.message : e2) + ')'
+        );
+      }
+    }
+    if (typeof self.createFFmpegCore !== 'function') {
+      throw new Error(
+        'ffmpeg-core.js se descargó pero no expuso createFFmpegCore. ' +
+        (umdErr ? '(' + safeMsg(umdErr.message || umdErr) + ')' : '')
+      );
+    }
+  }
+
+  const cfg = {
+    print: msg => { if (!hasCustomLogger && msg) self.postMessage({ type: 'log', message: safeMsg(msg) }); },
+    printErr: msg => { if (!hasCustomLogger && msg) self.postMessage({ type: 'log', message: safeMsg(msg) }); },
+    locateFile: path => (path && path.endsWith('.wasm') && wasmBlobURL) ? wasmBlobURL : path
+  };
+  if (wasmBinary) {
+    cfg.wasmBinary = wasmBinary instanceof Uint8Array ? wasmBinary : new Uint8Array(wasmBinary);
+  }
+
+  core = await self.createFFmpegCore(cfg);
+
+  if (typeof core.setLogger === 'function') {
+    hasCustomLogger = true;
+    core.setLogger(({ message }) => {
+      if (message) self.postMessage({ type: 'log', message: safeMsg(message) });
+    });
+  }
+  if (typeof core.setProgress === 'function') {
+    core.setProgress(({ progress, time }) => {
+      self.postMessage({ type: 'progress', progress, time });
+    });
+  }
+}
+
+self.onmessage = async e => {
+  const msg = e.data || {};
+  const { id, type } = msg;
+  try {
+    if (type === 'init') {
+      await initCore(msg);
+      self.postMessage({ id, type: 'ok' });
+    } else if (type === 'writeFile') {
+      if (!core) throw new Error('FFmpeg core no inicializado');
+      const u8 = msg.data instanceof Uint8Array ? msg.data : new Uint8Array(msg.data);
+      core.FS.writeFile(msg.name, u8);
+      self.postMessage({ id, type: 'ok' });
+    } else if (type === 'readFile') {
+      if (!core) throw new Error('FFmpeg core no inicializado');
+      const data = core.FS.readFile(msg.name);
+      const copy = new Uint8Array(data.byteLength);
+      copy.set(data);
+      self.postMessage({ id, type: 'ok', data: copy.buffer }, [copy.buffer]);
+    } else if (type === 'stat') {
+      if (!core) throw new Error('FFmpeg core no inicializado');
+      let exists = false;
+      let size = 0;
+      try {
+        const st = core.FS.stat(msg.name);
+        exists = Boolean(st);
+        size = st ? (st.size || 0) : 0;
+      } catch (_) {}
+      self.postMessage({ id, type: 'ok', exists, size });
+    } else if (type === 'deleteFile') {
+      if (core) {
+        try { core.FS.unlink(msg.name); } catch (_) {}
+      }
+      self.postMessage({ id, type: 'ok' });
+    } else if (type === 'exec') {
+      if (!core) throw new Error('FFmpeg core no inicializado');
+      if (typeof core.setTimeout === 'function') core.setTimeout(-1);
+      let rc = core.exec(...msg.args);
+      if (typeof rc !== 'number' && typeof core.ret === 'number') rc = core.ret;
+      if (typeof core.reset === 'function') core.reset();
+      self.postMessage({ id, type: 'ok', code: typeof rc === 'number' ? rc : 0 });
+    } else {
+      throw new Error('Comando desconocido en worker: ' + type);
+    }
+  } catch (err) {
+    self.postMessage({ id, type: 'error', message: safeMsg(err && err.message ? err.message : err) });
+  }
+};
+`;
+
+  function terminateWorker() {
+    if (state.worker) {
+      try { state.worker.terminate(); } catch (_) {}
+    }
+    state.worker = null;
+    state.workerReady = false;
+    state.workerPending.forEach(p => p.reject(new Error('Operación cancelada.')));
+    state.workerPending.clear();
+  }
+
+  function workerCall(type, payload = {}, transfer = []) {
     return new Promise((resolve, reject) => {
-      if (document.querySelector(`script[data-src="${url}"]`)) return resolve();
-      const s = document.createElement('script');
-      s.src = url;
-      s.async = true;
-      s.crossOrigin = 'anonymous';
-      s.dataset.src = url;
-      s.onload = () => resolve();
-      s.onerror = () => { s.remove(); reject(new Error('No se pudo cargar ' + url)); };
-      document.head.appendChild(s);
+      if (!state.worker) return reject(new Error('Worker FFmpeg no disponible.'));
+      const id = ++state.workerReqId;
+      state.workerPending.set(id, { resolve, reject });
+      state.worker.postMessage({ id, type, ...payload }, transfer);
     });
   }
 
-  async function fetchAsBlobURL(url, mimeType, label) {
+  async function fetchArrayBufferWithProgress(url, label) {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status} descargando ${label}`);
     const total = parseInt(res.headers.get('content-length') || '0', 10);
     if (!res.body || !res.body.getReader) {
-      const buf = await res.arrayBuffer();
-      return URL.createObjectURL(new Blob([buf], { type: mimeType }));
+      const ab = await res.arrayBuffer();
+      return ab;
     }
     const reader = res.body.getReader();
     const chunks = [];
@@ -1728,106 +2077,145 @@
       if (done) break;
       chunks.push(value);
       received += value.length;
-      if (total > 0) {
+      if (total > 0 && received <= total) {
         const pct = Math.min(100, Math.round((received / total) * 100));
         $('expStage').textContent = `Descargando ${label} (${fmtBytes(received)} / ${fmtBytes(total)})...`;
-        $('expBar').style.width = pct + '%';
-        $('expPct').textContent = pct + '%';
+        setProgressBar(pct);
       } else {
         $('expStage').textContent = `Descargando ${label} (${fmtBytes(received)})...`;
       }
     }
-    return URL.createObjectURL(new Blob(chunks, { type: mimeType }));
+    const out = new Uint8Array(received);
+    let offset = 0;
+    for (const c of chunks) { out.set(c, offset); offset += c.length; }
+    return out.buffer;
   }
 
-  async function ensureFFmpegLoaded() {
-    if (state.ffmpeg && state.ffmpegLoaded && state.ffmpeg.loaded) return state.ffmpeg;
+  function appendLog(message) {
+    if (!message) return;
+    if (Array.isArray(state.probeLogs)) {
+      state.probeLogs.push(message);
+      return;
+    }
+    $('expLog').textContent = message;
+    state.logLines.push(message);
+    if (state.logLines.length > 100) state.logLines.shift();
+    $('expFullLog').textContent = state.logLines.join('\n');
+    if (/error|invalid|failed|cannot|no such|unable/i.test(message)) state.lastErrorLog = message;
 
-    const cdns = [
-      {
-        ffmpegBase: 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd',
-        coreBase: 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd'
-      },
-      {
-        ffmpegBase: 'https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd',
-        coreBase: 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd'
-      }
+    const t = parseFpsTime(message);
+    if (t !== null && state.currentTotalOutDur > 0 && state.rendering) {
+      const p = clamp(t / state.currentTotalOutDur, 0, 1);
+      setProgressBar(state.currentPass === 1 ? p * 50 : 50 + p * 50);
+    }
+  }
+
+  async function ensureWorkerLoaded() {
+    if (state.worker && state.workerReady) return;
+
+    terminateWorker();
+
+    const coreCdns = [
+      'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist',
+      'https://unpkg.com/@ffmpeg/core@0.12.6/dist'
     ];
 
-    let chosen = null;
+    let coreBuf = null;
+    let wasmBuf = null;
+    let chosenBase = null;
     let lastErr = null;
-    for (const cdn of cdns) {
+
+    for (const base of coreCdns) {
       try {
-        $('expStage').textContent = 'Cargando librería FFmpeg.wasm...';
-        if (!window.FFmpegWASM) {
-          await loadExternalScript(`${cdn.ffmpegBase}/ffmpeg.js`);
+        setProgressBar(0);
+        $('expStage').textContent = 'Descargando núcleo FFmpeg (JS)...';
+        coreBuf = await fetchArrayBufferWithProgress(`${base}/umd/ffmpeg-core.js`, 'núcleo JS');
+        const headTxt = new TextDecoder('utf-8').decode(coreBuf.slice(0, Math.min(coreBuf.byteLength, 2000)));
+        if (!headTxt.includes('createFFmpegCore')) {
+          throw new Error('La respuesta descargada de ffmpeg-core.js no parece válida.');
         }
-        chosen = cdn;
+
+        $('expStage').textContent = 'Descargando motor FFmpeg (WASM)...';
+        wasmBuf = await fetchArrayBufferWithProgress(`${base}/umd/ffmpeg-core.wasm`, 'motor WASM');
+        chosenBase = base;
         break;
       } catch (e) {
         lastErr = e;
       }
     }
-    if (!chosen || !window.FFmpegWASM) {
-      throw lastErr || new Error('No se pudo cargar @ffmpeg/ffmpeg. Verifica tu conexión o usa el comando nativo.');
+
+    if (!coreBuf || !wasmBuf || !chosenBase) {
+      throw lastErr || new Error('No se pudo descargar FFmpeg.core desde ningún CDN.');
     }
 
-    const { FFmpeg } = window.FFmpegWASM;
-    const ffmpeg = new FFmpeg();
-    state.ffmpeg = ffmpeg;
-    state.ffmpegLoaded = false;
+    $('expStage').textContent = 'Inicializando WebAssembly en segundo plano...';
+    setProgressBar(0);
 
-    ffmpeg.on('log', ({ message }) => {
-      if (!message) return;
-      $('expLog').textContent = message;
-      state.logLines.push(message);
-      if (state.logLines.length > 80) state.logLines.shift();
-      $('expFullLog').textContent = state.logLines.join('\n');
-      if (/error|invalid|failed|cannot/i.test(message)) state.lastErrorLog = message;
+    const workerBlobURL = URL.createObjectURL(new Blob([FFMPEG_WORKER_SOURCE], { type: 'text/javascript' }));
+    const coreBlobURL = URL.createObjectURL(new Blob([coreBuf], { type: 'text/javascript' }));
+    const wasmBlobURL = URL.createObjectURL(new Blob([wasmBuf.slice(0, 0)], { type: 'application/wasm' })); // dummy placeholder not used when wasmBinary is set
 
-      const t = parseFpsTime(message);
-      if (t !== null && state.currentTotalOutDur > 0 && state.rendering) {
-        const p = clamp(t / state.currentTotalOutDur, 0, 1);
-        const totalPct = Math.round(state.currentPass === 1 ? p * 50 : 50 + p * 50);
-        $('expBar').style.width = totalPct + '%';
-        $('expPct').textContent = totalPct + '%';
+    const worker = new Worker(workerBlobURL); // classic worker
+    state.worker = worker;
+
+    worker.onmessage = e => {
+      const msg = e.data || {};
+      if (msg.type === 'log') {
+        appendLog(msg.message);
+        return;
       }
-    });
+      if (msg.type === 'progress') {
+        if (state.rendering && !state.probeLogs && Number.isFinite(msg.progress) && msg.progress >= 0 && msg.progress <= 1.2) {
+          const p = clamp(msg.progress, 0, 1);
+          setProgressBar(state.currentPass === 1 ? p * 50 : 50 + p * 50);
+        }
+        return;
+      }
+      const pending = state.workerPending.get(msg.id);
+      if (pending) {
+        state.workerPending.delete(msg.id);
+        if (msg.type === 'error') pending.reject(new Error(msg.message || 'Error en worker FFmpeg'));
+        else pending.resolve(msg);
+      }
+    };
 
-    ffmpeg.on('progress', ({ progress }) => {
-      if (!state.rendering || !Number.isFinite(progress)) return;
-      const p = clamp(progress, 0, 1);
-      const totalPct = Math.round(state.currentPass === 1 ? p * 50 : 50 + p * 50);
-      $('expBar').style.width = totalPct + '%';
-      $('expPct').textContent = totalPct + '%';
-    });
+    worker.onerror = err => {
+      const m = err?.message || 'Fallo crítico en Web Worker FFmpeg.';
+      state.workerPending.forEach(p => p.reject(new Error(m)));
+      state.workerPending.clear();
+      terminateWorker();
+    };
 
-    const classWorkerURL = await fetchAsBlobURL(`${chosen.ffmpegBase}/814.ffmpeg.js`, 'text/javascript', 'worker FFmpeg');
-    const coreURL = await fetchAsBlobURL(`${chosen.coreBase}/ffmpeg-core.js`, 'text/javascript', 'núcleo JS');
-    const wasmURL = await fetchAsBlobURL(`${chosen.coreBase}/ffmpeg-core.wasm`, 'application/wasm', 'motor WASM');
-
-    $('expStage').textContent = 'Inicializando motor FFmpeg...';
-    await ffmpeg.load({ classWorkerURL, coreURL, wasmURL });
-    if (!ffmpeg.loaded) throw new Error('ffmpeg.load() terminó sin marcarse como cargado.');
-    state.ffmpegLoaded = true;
-    return ffmpeg;
+    try {
+      await workerCall('init', {
+        coreBlobURL,
+        esmCoreURL: `${chosenBase}/esm/ffmpeg-core.js`,
+        wasmBinary: wasmBuf,
+        wasmBlobURL
+      }, [wasmBuf]);
+      state.workerReady = true;
+    } finally {
+      URL.revokeObjectURL(workerBlobURL);
+      URL.revokeObjectURL(coreBlobURL);
+      URL.revokeObjectURL(wasmBlobURL);
+    }
   }
 
-  async function safeDeleteFFmpegFiles(ffmpeg, names) {
+  async function safeDeleteWorkerFiles(names) {
+    if (!state.worker || !state.workerReady) return;
     for (const n of names) {
-      try { await ffmpeg.deleteFile(n); } catch (_) {}
+      try { await workerCall('deleteFile', { name: n }); } catch (_) {}
     }
   }
 
   $('btnCancelRender').addEventListener('click', () => {
     state.renderAborted = true;
-    try { if (state.ffmpeg) state.ffmpeg.terminate(); } catch (_) {}
-    state.ffmpeg = null;
-    state.ffmpegLoaded = false;
+    terminateWorker();
     state.rendering = false;
     $('btnCancelRender').style.display = 'none';
     $('btnRender').disabled = !state.videoFile;
     $('expStage').textContent = 'Renderizado cancelado.';
+    setProgressBar(0);
     disableBackgroundKeepAlive();
     showToast('Exportación cancelada.');
   });
@@ -1847,65 +2235,94 @@
     stopPreview();
     state.rendering = true;
     state.renderAborted = false;
+    state.probeLogs = null;
     state.logLines = [];
     state.lastErrorLog = '';
     $('expFullLog').textContent = 'Iniciando...';
-    $('expBar').style.width = '0%';
-    $('expPct').textContent = '0%';
+    setProgressBar(0);
     $('btnRender').disabled = true;
     $('btnCancelRender').style.display = 'inline-flex';
     const dl = $('downloadLink');
     dl.classList.remove('show');
     if (dl.href && dl.href.startsWith('blob:')) URL.revokeObjectURL(dl.href);
 
-    // Run keep-alive without blocking UI clicks
     enableBackgroundKeepAlive().catch(() => {});
 
-    let ffmpeg = null;
-    const tempFiles = ['input.mp4', 'audio_in', 'output_1080p.mp4', 'ff2pass-0.log', 'ff2pass-0.log.mbtree'];
+    const inVideoName = 'input' + getExt(state.videoFile.name, '.mp4');
+    const inAudioName = state.audioFile ? ('audio_in' + getExt(state.audioFile.name, '.mp3')) : null;
+    const tempFiles = [inVideoName, 'output_1080p.mp4', 'ff2pass-0.log', 'ff2pass-0.log.mbtree'];
+    if (inAudioName) tempFiles.push(inAudioName);
 
     try {
-      ffmpeg = await ensureFFmpegLoaded();
+      await ensureWorkerLoaded();
       if (state.renderAborted) return;
 
       $('expStage').textContent = 'Cargando vídeo en memoria WASM...';
-      const videoBuf = new Uint8Array(await state.videoFile.arrayBuffer());
-      await ffmpeg.writeFile('input.mp4', videoBuf);
+      const videoBuf = await state.videoFile.arrayBuffer();
+      await workerCall('writeFile', { name: inVideoName, data: videoBuf }, [videoBuf]);
 
-      let audioName = null;
-      if (state.audioFile) {
+      if (inAudioName && state.audioFile) {
         $('expStage').textContent = 'Cargando audio en memoria WASM...';
-        audioName = 'audio_in';
-        const audioBuf = new Uint8Array(await state.audioFile.arrayBuffer());
-        await ffmpeg.writeFile(audioName, audioBuf);
+        const audioBuf = await state.audioFile.arrayBuffer();
+        await workerCall('writeFile', { name: inAudioName, data: audioBuf }, [audioBuf]);
       }
 
-      const { pass1, pass2, totalOutDur } = buildFFmpegArgs('input.mp4', audioName, '/dev/null');
+      // Quick metadata probe to preserve exact original FPS & detect audio stream
+      $('expStage').textContent = 'Analizando FPS original y pista de audio...';
+      state.probeLogs = [];
+      try {
+        await workerCall('exec', { args: ['-hide_banner', '-i', inVideoName] });
+      } catch (_) {}
+      const probeText = state.probeLogs.join('\n');
+      state.probeLogs = null;
+      const mFps = probeText.match(/Video:[^\n]*?(\d+(?:\.\d+)?)\s+fps/i) || probeText.match(/Video:[^\n]*?(\d+(?:\.\d+)?)\s+tbr/i);
+      if (mFps) {
+        const pFps = parseFloat(mFps[1]);
+        if (Number.isFinite(pFps) && pFps >= 5 && pFps <= 125) {
+          state.probedFps = pFps;
+          updateFpsLabel();
+        }
+      }
+      state.probedHasAudio = /Stream\s+#\d+:\d+[^\n]*?:\s*Audio:/i.test(probeText);
+
+      const effectiveFps = getEffectiveFps();
+      const { pass1, pass2, totalOutDur } = buildFFmpegArgs(inVideoName, inAudioName, '/dev/null', {
+        fps: effectiveFps,
+        hasSourceAudio: state.probedHasAudio
+      });
       state.currentTotalOutDur = totalOutDur;
+      updateCommandPreview();
 
       state.currentPass = 1;
-      $('expBar').style.width = '0%';
-      $('expPct').textContent = '0%';
-      $('expStage').textContent = 'Pase 1/2: Analizando bitrate VBR...';
-      const rc1 = await ffmpeg.exec(pass1);
+      setProgressBar(0);
+      $('expStage').textContent = `Pase 1/2 (${effectiveFps} fps): Analizando bitrate VBR...`;
+      const res1 = await workerCall('exec', { args: pass1 });
       if (state.renderAborted) return;
-      if (rc1 !== 0) {
-        throw new Error(`Pase 1 falló (código ${rc1}). ${state.lastErrorLog || 'Revisa el registro.'}`);
+      if (res1.code !== 0) {
+        throw new Error(`Pase 1 falló (código ${res1.code}). ${state.lastErrorLog || 'Revisa el registro.'}`);
+      }
+      const statLog = await workerCall('stat', { name: 'ff2pass-0.log' });
+      if (!statLog.exists || statLog.size === 0) {
+        throw new Error('Pase 1 no generó el archivo de estadísticas VBR (ff2pass-0.log).');
       }
 
       state.currentPass = 2;
-      $('expBar').style.width = '50%';
-      $('expPct').textContent = '50%';
-      $('expStage').textContent = 'Pase 2/2: Codificando 1080p VBR + AAC 48kHz...';
-      const rc2 = await ffmpeg.exec(pass2);
+      setProgressBar(50);
+      $('expStage').textContent = `Pase 2/2 (${effectiveFps} fps): Codificando 1080p VBR + AAC 48kHz...`;
+      const res2 = await workerCall('exec', { args: pass2 });
       if (state.renderAborted) return;
-      if (rc2 !== 0) {
-        throw new Error(`Pase 2 falló (código ${rc2}). ${state.lastErrorLog || 'Revisa el registro.'}`);
+      if (res2.code !== 0) {
+        throw new Error(`Pase 2 falló (código ${res2.code}). ${state.lastErrorLog || 'Revisa el registro.'}`);
+      }
+
+      const statOut = await workerCall('stat', { name: 'output_1080p.mp4' });
+      if (!statOut.exists || statOut.size === 0) {
+        throw new Error('No se generó output_1080p.mp4 (archivo vacío o inexistente).');
       }
 
       $('expStage').textContent = 'Preparando archivo MP4...';
-      const outData = await ffmpeg.readFile('output_1080p.mp4');
-      const blob = new Blob([outData.buffer], { type: 'video/mp4' });
+      const outMsg = await workerCall('readFile', { name: 'output_1080p.mp4' });
+      const blob = new Blob([outMsg.data], { type: 'video/mp4' });
       const url = URL.createObjectURL(blob);
 
       dl.href = url;
@@ -1913,27 +2330,24 @@
       dl.textContent = `⬇ Descargar vídeo final (${fmtBytes(blob.size)})`;
       dl.classList.add('show');
 
-      $('expBar').style.width = '100%';
-      $('expPct').textContent = '100%';
+      setProgressBar(100, 'done');
       $('expStage').textContent = '¡Conversión completada!';
       showToast('Vídeo 1080p listo para descargar.', 'ok');
     } catch (err) {
       if (!state.renderAborted) {
-        if (state.ffmpeg && !state.ffmpeg.loaded) {
-          state.ffmpeg = null;
-          state.ffmpegLoaded = false;
-        }
+        terminateWorker();
         $('expStage').textContent = 'Error en la conversión';
         const msg = err?.message || String(err);
         $('expLog').textContent = msg;
         state.logLines.push('ERROR: ' + msg);
         $('expFullLog').textContent = state.logLines.join('\n');
+        setProgressBar(0, 'error');
+        $('logDetails').open = true;
         showToast('Error al renderizar. Revisa el registro.', 'err');
       }
     } finally {
-      if (ffmpeg && state.ffmpegLoaded) {
-        await safeDeleteFFmpegFiles(ffmpeg, tempFiles);
-      }
+      state.probeLogs = null;
+      await safeDeleteWorkerFiles(tempFiles);
       state.rendering = false;
       $('btnCancelRender').style.display = 'none';
       $('btnRender').disabled = !state.videoFile;
@@ -2034,21 +2448,18 @@
 
   // --- BOOT (OFFLINE-FIRST, ANTI-BLOCKING) ---
   function bootApp() {
-    // 1. Read localStorage synchronously
     const localData = loadLocalSync();
-    // 2. Apply local settings/project immediately
     if (localData) {
       applyProjectData(localData, { keepLiveVideoIfMatches: false });
     } else {
       syncInputsFromState();
+      updateFpsLabel();
       updateControlStates();
       renderFreezeList();
       updateTimelineUI();
       updateCommandPreview();
     }
-    // 3. Network status
     updateNetworkUI();
-    // 4. Persistent storage & IDB async backup (never blocks UI)
     try { navigator.storage?.persist?.().catch(() => {}); } catch (_) {}
     openIDB().then(db => {
       if (!db) return;
@@ -2066,7 +2477,6 @@
       }
     }).catch(() => {});
 
-    // 5. Register Service Worker on load (HTTP/HTTPS only)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js')
